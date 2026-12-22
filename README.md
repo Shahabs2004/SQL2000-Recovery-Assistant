@@ -1,5 +1,7 @@
 # SQL2000 Recovery Assistant
 
+**Program by Shahab Sadeghi**
+
 A C# console utility targeting **.NET Framework 2.0**, intended for SQL Server 2000 and Windows Server 2003.
 
 ## Current status: 0.1.0 - diagnostic foundation
