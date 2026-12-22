@@ -226,8 +226,9 @@ namespace SQL2000RecoveryAssistant
 
         private static void RunCheckDb(SqlConnection connection, string database, bool repair)
         {
-            string sql = "DBCC CHECKDB (" + QuoteIdentifier(database) + ")";
-            sql += repair ? " WITH REPAIR_ALLOW_DATA_LOSS, ALL_ERRORMSGS" : " WITH ALL_ERRORMSGS";
+            string sql = repair
+                ? "DBCC CHECKDB (" + QuoteIdentifier(database) + ", REPAIR_ALLOW_DATA_LOSS) WITH ALL_ERRORMSGS"
+                : "DBCC CHECKDB (" + QuoteIdentifier(database) + ") WITH ALL_ERRORMSGS";
             WriteLog("Starting " + sql);
 
             SqlInfoMessageEventHandler handler = delegate(object sender, SqlInfoMessageEventArgs e)
