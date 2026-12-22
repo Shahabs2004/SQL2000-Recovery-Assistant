@@ -17,10 +17,7 @@ namespace SQL2000RecoveryAssistant
                 "Recovery_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".log");
 
             WriteLog("SQL2000 Recovery Assistant started.");
-            Console.WriteLine("==================================================");
-            Console.WriteLine(" SQL SERVER 2000 RECOVERY ASSISTANT");
-            Console.WriteLine(" Safe-first diagnostic and recovery utility");
-            Console.WriteLine("==================================================");
+            ShowIntro();
 
             SqlConnection connection = null;
             try
@@ -83,6 +80,38 @@ namespace SQL2000RecoveryAssistant
                 Console.WriteLine("Press ENTER to exit.");
                 Console.ReadLine();
             }
+        }
+
+
+        private static void ShowIntro()
+        {
+            Console.Clear();
+            Console.ForegroundColor = ConsoleColor.Cyan;
+            Console.WriteLine("  +----------------------------------------------------------+");
+            Console.WriteLine("  |                                                          |");
+            Console.WriteLine("  |   _____  ____  _      ____  ____  ____  ____  ____       |");
+            Console.WriteLine("  |  / ____|/ __ \\| |    / __ \\/ __ \\/ __ \\/ __ \\/ __ \\      |");
+            Console.WriteLine("  | | (___ | |  | | |   | |  | | |  | | |  | |  | |  | |     |");
+            Console.WriteLine("  |  \\___ \\| |  | | |   | |  | | |  | | |  | |  | |  | |     |");
+            Console.WriteLine("  |  ____) | |__| | |___| |__| | |__| | |__| |__| |__| |     |");
+            Console.WriteLine("  | |_____/ \\____/|______\\____/ \\____/ \\____/\\____/      |");
+            Console.WriteLine("  |                                                          |");
+            Console.WriteLine("  |             SQL SERVER 2000 RECOVERY ASSISTANT           |");
+            Console.WriteLine("  |                                                          |");
+            Console.WriteLine("  +----------------------------------------------------------+");
+            Console.ResetColor();
+            Console.ForegroundColor = ConsoleColor.Gray;
+            Console.WriteLine("       Legacy database diagnostics and recovery toolkit");
+            Console.WriteLine("                    Safe-first edition");
+            Console.WriteLine();
+            Console.ForegroundColor = ConsoleColor.Yellow;
+            Console.WriteLine("                    Program by Shahab Sadeghi");
+            Console.ResetColor();
+            Console.WriteLine();
+            Console.WriteLine("  ------------------------------------------------------------");
+            Console.WriteLine("  Protect your original database files before any repair.");
+            Console.WriteLine("  ------------------------------------------------------------");
+            Console.WriteLine();
         }
 
         private static void RunMenu(SqlConnection connection, DatabaseInfo info)
