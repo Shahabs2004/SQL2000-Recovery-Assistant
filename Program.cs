@@ -212,13 +212,10 @@ namespace SQL2000RecoveryAssistant
         {
             string path = ReadRequired("Backup path on SQL Server host (e.g. E:\\SQLBackup\\Database.bak)");
             if (path.IndexOf("'") >= 0) throw new ApplicationException("Apostrophes are not allowed in backup paths.");
-            if (File.Exists(path))
-            {
-                Console.WriteLine("File already exists. Choose a unique filename; it will not be overwritten.");
-                return;
-            }
+            // The path belongs to the SQL Server host, so local File.Exists() is not reliable
+            // when the utility is run remotely. Omit INIT to avoid overwriting existing media.
             string sql = "BACKUP DATABASE " + QuoteIdentifier(info.Name) +
-                " TO DISK = N'" + path + "' WITH INIT, STATS = 10";
+                " TO DISK = N'" + path + "' WITH STATS = 10";
             ExecuteNonQuery(connection, sql, 0);
             WriteLog("Backup command completed: " + path);
             Console.WriteLine("Backup command completed. Verify the file on the SQL Server host.");
