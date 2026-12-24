@@ -123,6 +123,7 @@ namespace SQL2000RecoveryAssistant
                 Console.WriteLine("2. Full backup (database must be ONLINE)");
                 Console.WriteLine("3. Run DBCC CHECKDB (read-only)");
                 Console.WriteLine("4. Repair with REPAIR_ALLOW_DATA_LOSS (destructive)");
+                Console.WriteLine("5. Export SQL Server 2000 maintenance script library");
                 Console.WriteLine("0. Exit");
                 Console.Write("Select: ");
                 string choice = Console.ReadLine();
@@ -147,6 +148,14 @@ namespace SQL2000RecoveryAssistant
                 {
                     info = GetDatabaseInfo(connection, info.Name);
                     if (IsOnline(info)) DestructiveRepair(connection, info);
+                }
+                else if (choice == "5")
+                {
+                    string folder = MaintenanceScripts.ExportAll(AppDomain.CurrentDomain.BaseDirectory);
+                    WriteLog("Exported maintenance script library to " + folder);
+                    Console.WriteLine("Maintenance scripts exported to:");
+                    Console.WriteLine(folder);
+                    Console.WriteLine("Review each .sql file before running it. Destructive scripts default to preview/commented mode.");
                 }
                 else Console.WriteLine("Invalid selection.");
             }
