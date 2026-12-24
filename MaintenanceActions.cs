@@ -93,7 +93,8 @@ namespace SQL2000RecoveryAssistant
             string pattern = Read("Column name pattern (default %RecordUser%)");
             if (pattern.Length == 0) pattern = "%RecordUser%";
             string sql = "USE " + Q(db) + "; SELECT TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME, IS_NULLABLE " +
-                "FROM INFORMATION_SCHEMA.COLUMNS WHERE COLUMN_NAME LIKE N'" + Lit(pattern) + "' ORDER BY TABLE_SCHEMA,TABLE_NAME";
+                "FROM INFORMATION_SCHEMA.COLUMNS c INNER JOIN INFORMATION_SCHEMA.TABLES t ON c.TABLE_SCHEMA=t.TABLE_SCHEMA AND c.TABLE_NAME=t.TABLE_NAME " +
+                "WHERE t.TABLE_TYPE='BASE TABLE' AND c.COLUMN_NAME LIKE N'" + Lit(pattern) + "' ORDER BY c.TABLE_SCHEMA,c.TABLE_NAME";
             DataTable t = Query(c, sql);
             if (t.Rows.Count == 0) { Console.WriteLine("No matching columns."); return; }
             for (int i = 0; i < t.Rows.Count; i++)
@@ -118,7 +119,9 @@ namespace SQL2000RecoveryAssistant
 
         private static void TrimVarcharColumns(SqlConnection c, string db, Action<string> log)
         {
-            DataTable t = Query(c, "USE " + Q(db) + "; SELECT TABLE_SCHEMA,TABLE_NAME,COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE DATA_TYPE='varchar' ORDER BY TABLE_SCHEMA,TABLE_NAME,ORDINAL_POSITION");
+            DataTable t = Query(c, "USE " + Q(db) + "; SELECT c.TABLE_SCHEMA,c.TABLE_NAME,c.COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS c " +
+                "INNER JOIN INFORMATION_SCHEMA.TABLES t ON c.TABLE_SCHEMA=t.TABLE_SCHEMA AND c.TABLE_NAME=t.TABLE_NAME " +
+                "WHERE t.TABLE_TYPE='BASE TABLE' AND c.DATA_TYPE='varchar' ORDER BY c.TABLE_SCHEMA,c.TABLE_NAME,c.ORDINAL_POSITION");
             Console.WriteLine("Found " + t.Rows.Count + " VARCHAR columns.");
             if (t.Rows.Count == 0) return;
             Console.WriteLine("This updates application data in every VARCHAR column. Review and backup first.");
