@@ -6,7 +6,8 @@ namespace SQL2000RecoveryAssistant
 {
     internal sealed class MaintenanceActions
     {
-        public static void RunMenu(SqlConnection connection, string database, Action<string> log)
+        private delegate void LogHandler(string message);
+        public static void RunMenu(SqlConnection connection, string database, LogHandler log)
         {
             while (true)
             {
