@@ -14,6 +14,24 @@ This first version can:
 - For ONLINE databases, create a full backup, run read-only DBCC CHECKDB, and offer REPAIR_ALLOW_DATA_LOSS after explicit confirmations.
 - Write a timestamped text log.
 
+## Interactive repair actions
+
+The main menu now includes **6. Interactive database fixes / maintenance**. This invokes
+the SQL actions against the database selected at startup (except SQL Agent and server-name
+operations, which act at the instance level). Available actions include conflict-table
+removal, replication removal, CHECKDB REPAIR_REBUILD, bulk column alteration, VARCHAR
+trimming, old SQL Agent job removal, the SATNA cleanup, and registered server renaming.
+
+Each destructive action asks for a specific confirmation phrase. Bulk operations show
+their targets before execution where practical. The application logs completed operations
+and errors. These are real database changes, not just generated scripts.
+
+**Important:** Run against a verified backup or a disposable copy first. Some actions
+require exclusive access, a maintenance window, or a SQL Server service restart. The app
+does not directly delete rows from SQL Server system catalogs. The REPAIR_ALLOW_DATA_LOSS
+action remains separate because it can discard damaged data. A SUSPECT database may reject
+many maintenance commands until its recovery state is addressed.
+
 ## Maintenance script library
 
 Choose menu option **5** to export a set of SQL Server 2000 maintenance scripts into the
