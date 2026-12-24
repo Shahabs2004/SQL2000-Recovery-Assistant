@@ -219,7 +219,7 @@ BEGIN
     FETCH NEXT FROM JobCursor INTO @JobId
     WHILE @@FETCH_STATUS = 0
     BEGIN
-        EXEC dbo.sp_delete_job @job_id = @JobId, @delete_unused_schedule = 1
+        EXEC dbo.sp_delete_job @job_id = @JobId
         FETCH NEXT FROM JobCursor INTO @JobId
     END
     CLOSE JobCursor
