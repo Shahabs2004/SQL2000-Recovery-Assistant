@@ -202,7 +202,7 @@ USE msdb
 GO
 DECLARE @OldServerName sysname
 DECLARE @Execute bit
-DECLARE @JobId binary(16)
+DECLARE @JobId uniqueidentifier
 SET @OldServerName = 'Old_Server_Name'
 SET @Execute = 0 -- Change to 1 only after reviewing the jobs.
 
