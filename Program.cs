@@ -55,10 +55,7 @@ namespace SQL2000RecoveryAssistant
                     WriteLog("Database is marked SUSPECT. No status bits or files were modified.");
                     ShowSuspectGuidance(info);
                 }
-                else
-                {
-                    RunMenu(connection, info);
-                }
+                RunMenu(connection, info);
             }
             catch (Exception ex)
             {
