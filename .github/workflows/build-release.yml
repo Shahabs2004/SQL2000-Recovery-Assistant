@@ -1,0 +1,75 @@
+name: Build and Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build .NET Framework 2.0 application
+    runs-on: windows-2022
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Set up NuGet
+        uses: NuGet/setup-nuget@v2
+
+      - name: Install .NET Framework 2.0 reference assemblies
+        shell: pwsh
+        run: |
+          nuget install Microsoft.NETFramework.ReferenceAssemblies.net20 -Version 1.0.3 -OutputDirectory packages
+          if ($LASTEXITCODE -ne 0) { throw "Failed to install .NET Framework 2.0 reference assemblies." }
+
+      - name: Build Release
+        shell: pwsh
+        run: |
+          $referenceRoot = Join-Path $env:GITHUB_WORKSPACE "packages/Microsoft.NETFramework.ReferenceAssemblies.net20.1.0.3/build/.NETFramework/"
+          if (!(Test-Path $referenceRoot)) { throw "Reference assemblies not found at $referenceRoot" }
+
+          msbuild SQL2000-Recovery-Assistant.csproj /m /t:Rebuild /p:Configuration=Release /p:Platform=AnyCPU /p:TargetFrameworkRootPath="$referenceRoot" /verbosity:minimal
+          if ($LASTEXITCODE -ne 0) { throw "MSBuild failed." }
+
+          $exe = "bin/Release/SQL2000-Recovery-Assistant.exe"
+          if (!(Test-Path $exe)) { throw "Build succeeded but expected executable was not produced: $exe" }
+
+      - name: Prepare release package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item "bin/Release/SQL2000-Recovery-Assistant.exe" "dist/"
+          Copy-Item "README.md" "dist/"
+          Compress-Archive -Path "dist/*" -DestinationPath "SQL2000-Recovery-Assistant.zip" -Force
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: SQL2000-Recovery-Assistant-${{ github.sha }}
+          path: |
+            bin/Release/SQL2000-Recovery-Assistant.exe
+            SQL2000-Recovery-Assistant.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            bin/Release/SQL2000-Recovery-Assistant.exe
+            SQL2000-Recovery-Assistant.zip
