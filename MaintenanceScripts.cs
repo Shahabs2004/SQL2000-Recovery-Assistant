@@ -43,14 +43,14 @@ SET @Execute = 0 -- Change to 1 only after reviewing the list.
 
 SELECT name AS ConflictTable
 FROM dbo.sysobjects
-WHERE xtype = 'U' AND name LIKE '%onflict_%'
+WHERE xtype = 'U' AND name LIKE '%onflict[_]%'
 ORDER BY name
 
 IF @Execute = 1
 BEGIN
     DECLARE TableCursor CURSOR FOR
         SELECT name FROM dbo.sysobjects
-        WHERE xtype = 'U' AND name LIKE '%onflict_%'
+        WHERE xtype = 'U' AND name LIKE '%onflict[_]%'
     OPEN TableCursor
     FETCH NEXT FROM TableCursor INTO @TableName
     WHILE @@FETCH_STATUS = 0
