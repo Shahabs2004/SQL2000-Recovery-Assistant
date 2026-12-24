@@ -121,6 +121,7 @@ namespace SQL2000RecoveryAssistant
                 Console.WriteLine("3. Run DBCC CHECKDB (read-only)");
                 Console.WriteLine("4. Repair with REPAIR_ALLOW_DATA_LOSS (destructive)");
                 Console.WriteLine("5. Export SQL Server 2000 maintenance script library");
+                Console.WriteLine("6. Interactive database fixes / maintenance");
                 Console.WriteLine("0. Exit");
                 Console.Write("Select: ");
                 string choice = Console.ReadLine();
@@ -153,6 +154,12 @@ namespace SQL2000RecoveryAssistant
                     Console.WriteLine("Maintenance scripts exported to:");
                     Console.WriteLine(folder);
                     Console.WriteLine("Review each .sql file before running it. Destructive scripts default to preview/commented mode.");
+                }
+                else if (choice == "6")
+                {
+                    MaintenanceActions.RunMenu(connection, info.Name, delegate(string message) { WriteLog(message); });
+                    info = GetDatabaseInfo(connection, info.Name);
+                    DisplayDatabase(info);
                 }
                 else Console.WriteLine("Invalid selection.");
             }
