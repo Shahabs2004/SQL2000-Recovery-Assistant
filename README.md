@@ -14,6 +14,34 @@ This first version can:
 - For ONLINE databases, create a full backup, run read-only DBCC CHECKDB, and offer REPAIR_ALLOW_DATA_LOSS after explicit confirmations.
 - Write a timestamped text log.
 
+## Maintenance script library
+
+Choose menu option **5** to export a set of SQL Server 2000 maintenance scripts into the
+`Maintenance-Scripts` folder beside the EXE. The pack includes:
+
+- Preview-first removal of replication conflict tables.
+- Replication cleanup inspection and supported-procedure guidance.
+- CHECKDB, REPAIR_REBUILD and separately commented REPAIR_ALLOW_DATA_LOSS examples.
+- SQL Server registered-name change procedure.
+- A generator for changing a similarly named column across tables.
+- Preview-first trimming of VARCHAR columns.
+- Preview-first SQL Agent job cleanup for an old originating server.
+- The SATNA `behrtgsmsg` cleanup query, with preview/transaction safeguards.
+
+The application exports these scripts; it does **not** execute them automatically. Review
+each script, database name, and business impact before running it. Several operations are
+destructive and require a maintenance window and a verified backup.
+
+The supplied snippets that directly DELETE rows from `sysobjects`, `msdb..sysjobs`, or
+`msdb..sysjobsteps` were intentionally not reproduced as executable cleanup. Direct DML
+against SQL Server system catalogs is unsupported. The library provides inspection and
+supported stored-procedure alternatives where appropriate.
+
+The `sys.tables`, `sys.columns`, `sys.schemas`, and `ALTER DATABASE ... WITH ROLLBACK
+IMMEDIATE` examples in the original notes target newer SQL Server versions and are not
+used as SQL Server 2000 commands. The exported scripts use SQL Server 2000-era catalogs
+and syntax instead.
+
 ## SUSPECT recovery safety
 
 This build deliberately does NOT automatically clear the SUSPECT flag, edit master..sysdatabases, restart SQL Server, rename/delete log files, or execute undocumented DBCC REBUILD_LOG.
