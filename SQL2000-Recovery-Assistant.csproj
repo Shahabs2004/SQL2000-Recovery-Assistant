@@ -21,6 +21,6 @@
     <OutputPath>bin\Release\</OutputPath><DefineConstants>TRACE</DefineConstants><WarningLevel>4</WarningLevel>
   </PropertyGroup>
   <ItemGroup><Reference Include="System" /><Reference Include="System.Data" /></ItemGroup>
-  <ItemGroup><Compile Include="Program.cs" /><Compile Include="MaintenanceScripts.cs" /><Compile Include="MaintenanceActions.cs" /><Compile Include="Properties\AssemblyInfo.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="Program.cs" /><Compile Include="MaintenanceScripts.cs" /><Compile Include="MaintenanceActions.cs" /><Compile Include="SuspectRecovery.cs" /><Compile Include="Properties\AssemblyInfo.cs" /></ItemGroup>
   <Import Project="$(MSBuildBinPath)\Microsoft.CSharp.targets" />
 </Project>
