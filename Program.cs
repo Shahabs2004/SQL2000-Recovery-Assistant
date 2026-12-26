@@ -12,7 +12,7 @@ namespace SQL2000RecoveryAssistant
 
         private static void Main(string[] args)
         {
-            Console.Title = "SQL Server 2000 Recovery Assistant";
+            Console.Title = "SQL2000 Recovery Assistant | Legacy Database Recovery";\n            try { Console.WindowWidth = 100; Console.BufferWidth = 100; } catch { }
             _logPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,
                 "Recovery_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".log");
 
@@ -219,7 +219,7 @@ namespace SQL2000RecoveryAssistant
             Console.WriteLine("SUSPECT flag: " + (info.IsSuspect ? "YES" : "NO"));
             Console.WriteLine("Database files:");
             foreach (DataRow row in info.Files.Rows)
-                Console.WriteLine("  " + row["FileType"] + " | " + row["LogicalName"] + " | " + row["PhysicalPath"]);
+                Console.WriteLine("    " + row["FileType"] + " | " + row["LogicalName"] + " | " + row["PhysicalPath"]);
             WriteLog("Inspected " + info.Name + "; status=" + info.DatabaseStatus +
                 "; access=" + info.UserAccess + "; status bitmask=" + info.Status);
         }
