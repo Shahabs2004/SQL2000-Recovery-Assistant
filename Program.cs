@@ -12,7 +12,8 @@ namespace SQL2000RecoveryAssistant
 
         private static void Main(string[] args)
         {
-            Console.Title = "SQL2000 Recovery Assistant | Legacy Database Recovery";\n            try { Console.WindowWidth = 100; Console.BufferWidth = 100; } catch { }
+            Console.Title = "SQL2000 Recovery Assistant | Legacy Database Recovery";
+            try { Console.WindowWidth = 100; Console.BufferWidth = 100; } catch { }
             _logPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,
                 "Recovery_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".log");
 
