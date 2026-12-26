@@ -12,7 +12,8 @@ namespace SQL2000RecoveryAssistant
 
         private static void Main(string[] args)
         {
-            Console.Title = "SQL Server 2000 Recovery Assistant";
+            Console.Title = "SQL2000 Recovery Assistant | Legacy Database Recovery";
+            try { Console.WindowWidth = 100; Console.BufferWidth = 100; } catch { }
             _logPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,
                 "Recovery_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".log");
 
@@ -122,6 +123,7 @@ namespace SQL2000RecoveryAssistant
                 Console.WriteLine("4. Repair with REPAIR_ALLOW_DATA_LOSS (destructive)");
                 Console.WriteLine("5. Export SQL Server 2000 maintenance script library");
                 Console.WriteLine("6. Interactive database fixes / maintenance");
+                Console.WriteLine("7. SUSPECT database recovery / automated repair");
                 Console.WriteLine("0. Exit");
                 Console.Write("Select: ");
                 string choice = Console.ReadLine();
@@ -158,6 +160,12 @@ namespace SQL2000RecoveryAssistant
                 else if (choice == "6")
                 {
                     MaintenanceActions.RunMenu(connection, info.Name, delegate(string message) { WriteLog(message); });
+                    info = GetDatabaseInfo(connection, info.Name);
+                    DisplayDatabase(info);
+                }
+                else if (choice == "7")
+                {
+                    SuspectRecovery.RunMenu(connection, info.Name, delegate(string message) { WriteLog(message); });
                     info = GetDatabaseInfo(connection, info.Name);
                     DisplayDatabase(info);
                 }
@@ -219,7 +227,7 @@ namespace SQL2000RecoveryAssistant
             Console.WriteLine("SUSPECT flag: " + (info.IsSuspect ? "YES" : "NO"));
             Console.WriteLine("Database files:");
             foreach (DataRow row in info.Files.Rows)
-                Console.WriteLine("  " + row["FileType"] + " | " + row["LogicalName"] + " | " + row["PhysicalPath"]);
+                Console.WriteLine("    " + row["FileType"] + " | " + row["LogicalName"] + " | " + row["PhysicalPath"]);
             WriteLog("Inspected " + info.Name + "; status=" + info.DatabaseStatus +
                 "; access=" + info.UserAccess + "; status bitmask=" + info.Status);
         }
