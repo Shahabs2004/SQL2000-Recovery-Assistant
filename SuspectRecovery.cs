@@ -4,8 +4,9 @@ using System.Data.SqlClient;
 
 namespace SQL2000RecoveryAssistant
 {
-    // SQL Server 2000 SUSPECT recovery is deliberately staged. This class never
-    // edits sysdatabases status bits and never rebuilds a transaction log automatically.
+    // SQL Server 2000 has no supported EMERGENCY database state.
+    // This workflow only runs the documented single-user + CHECKDB repair path.
+    // It deliberately does not edit master..sysdatabases or invoke undocumented DBCC REBUILD_LOG.
     internal sealed class SuspectRecovery
     {
         public static void RunMenu(SqlConnection c, string db, Action<string> log)
@@ -18,9 +19,7 @@ namespace SQL2000RecoveryAssistant
                 Console.ResetColor();
                 Console.WriteLine("  Target database: " + db);
                 Console.WriteLine("  [1] Diagnose database state and list database files");
-                Console.WriteLine("  [2] Enable SQL Server 2000 EMERGENCY mode");
-                Console.WriteLine("  [3] Run CHECKDB with REPAIR_ALLOW_DATA_LOSS (destructive)");
-                Console.WriteLine("  [4] Disable EMERGENCY mode");
+                Console.WriteLine("  [2] Run guided automated CHECKDB repair (REPAIR_ALLOW_DATA_LOSS)");
                 Console.WriteLine("  [0] Return to main menu");
                 Console.Write("\n  Select an option: ");
                 string choice = Console.ReadLine();
@@ -28,9 +27,7 @@ namespace SQL2000RecoveryAssistant
                 try
                 {
                     if (choice == "1") Diagnose(c, db, log);
-                    else if (choice == "2") SetEmergency(c, db, true, log);
-                    else if (choice == "3") Repair(c, db, log);
-                    else if (choice == "4") SetEmergency(c, db, false, log);
+                    else if (choice == "2") AutomatedRepair(c, db, log);
                     else Console.WriteLine("  Invalid selection.");
                 }
                 catch (Exception ex)
@@ -59,66 +56,106 @@ namespace SQL2000RecoveryAssistant
             for (int i = 0; i < files.Rows.Count; i++)
                 Console.WriteLine("  " + files.Rows[i]["FileType"] + " | " + files.Rows[i]["name"] + " | " + files.Rows[i]["filename"]);
             Console.WriteLine();
-            Console.WriteLine("  Before any repair: stop SQL Server and make separate copies of every MDF/NDF/LDF.");
-            Console.WriteLine("  Also preserve ERRORLOG and identify the original I/O, disk, or recovery failure.");
+            Console.WriteLine("  Stop SQL Server and copy every MDF/NDF/LDF before attempting repair.");
+            Console.WriteLine("  Preserve ERRORLOG and resolve disk/controller/I/O problems first.");
+            Console.WriteLine("  SQL Server 2000 has no supported EMERGENCY mode. Log rebuilding with DBCC REBUILD_LOG is undocumented and is not automated here.");
             log("SUSPECT diagnosis completed for " + db + "; status=" + row["DbStatus"] + "; status bits=" + row["status"]);
         }
 
-        private static void SetEmergency(SqlConnection c, string db, bool enable, Action<string> log)
-        {
-            string state = enable ? "true" : "false";
-            string action = enable ? "enable" : "disable";
-            Console.WriteLine("This will " + action + " EMERGENCY mode for " + db + ".");
-            Console.WriteLine("EMERGENCY mode changes database accessibility and is not a substitute for a file-level backup.");
-            Console.Write("  Type " + (enable ? "ENABLE EMERGENCY " : "DISABLE EMERGENCY ") + db + " to continue: ");
-            if (Console.ReadLine() != (enable ? "ENABLE EMERGENCY " : "DISABLE EMERGENCY ") + db)
-            { Console.WriteLine("  Cancelled."); return; }
-            Execute(c, "EXEC master.dbo.sp_dboption N'" + Lit(db) + "', N'emergency mode', N'" + state + "'");
-            log("Set EMERGENCY mode " + state + " for " + db);
-            Console.WriteLine("  EMERGENCY mode command completed. Refresh diagnosis and review SQL Server messages.");
-        }
-
-        private static void Repair(SqlConnection c, string db, Action<string> log)
+        private static void AutomatedRepair(SqlConnection c, string db, Action<string> log)
         {
             Console.ForegroundColor = ConsoleColor.Red;
-            Console.WriteLine("  DESTRUCTIVE OPERATION: REPAIR_ALLOW_DATA_LOSS may deallocate pages or delete rows.");
+            Console.WriteLine();
+            Console.WriteLine("  LAST-RESORT REPAIR - DATA LOSS IS POSSIBLE");
             Console.ResetColor();
-            Console.WriteLine("  Do not proceed unless you have offline copies of all database files.");
-            Console.WriteLine("  This action does not rebuild a missing/corrupt transaction log.");
-            Console.Write("  Type REPAIR WITH DATA LOSS " + db + " to continue: ");
-            if (Console.ReadLine() != "REPAIR WITH DATA LOSS " + db) { Console.WriteLine("  Cancelled."); return; }
-            Console.Write("  Confirm that offline copies of MDF/NDF/LDF exist. Type FILES COPIED: ");
-            if (Console.ReadLine() != "FILES COPIED") { Console.WriteLine("  Cancelled."); return; }
+            Console.WriteLine("This single confirmation authorizes the following sequence:");
+            Console.WriteLine("  1. Set the database to SINGLE_USER.");
+            Console.WriteLine("  2. Run DBCC CHECKDB with REPAIR_ALLOW_DATA_LOSS.");
+            Console.WriteLine("  3. Run a read-only CHECKDB verification.");
+            Console.WriteLine("  4. Attempt to restore MULTI_USER only if repair and verification complete.");
+            Console.WriteLine();
+            Console.WriteLine("This does NOT make a backup. Stop SQL Server and copy all database files first.");
+            Console.WriteLine("This does NOT rebuild a missing/corrupt log. SQL Server 2000's DBCC REBUILD_LOG is undocumented.");
+            Console.Write("Type FULL REPAIR " + db + " to authorize the complete sequence: ");
+            if (Console.ReadLine() != "FULL REPAIR " + db)
+            {
+                Console.WriteLine("  Cancelled; no database changes made.");
+                return;
+            }
+            Console.Write("Confirm offline copies of every MDF/NDF/LDF exist. Type FILES COPIED: ");
+            if (Console.ReadLine() != "FILES COPIED")
+            {
+                Console.WriteLine("  Cancelled; no database changes made.");
+                return;
+            }
 
-            log("Operator confirmed CHECKDB REPAIR_ALLOW_DATA_LOSS for " + db);
-            Execute(c, "EXEC master.dbo.sp_dboption N'" + Lit(db) + "', N'single user', N'true'");
+            bool repairCompleted = false;
+            log("Operator authorized full CHECKDB repair sequence for " + db);
             try
             {
+                Execute(c, "EXEC master.dbo.sp_dboption N'" + Lit(db) + "', N'single user', N'true'");
+                log("Set SINGLE_USER for " + db);
+                Console.WriteLine("\n  [1/3] Running REPAIR_ALLOW_DATA_LOSS...");
                 RunDbcc(c, "DBCC CHECKDB (" + Q(db) + ", REPAIR_ALLOW_DATA_LOSS) WITH ALL_ERRORMSGS", log);
+                repairCompleted = true;
+
+                Console.WriteLine("\n  [2/3] Running post-repair CHECKDB...");
+                RunDbcc(c, "DBCC CHECKDB (" + Q(db) + ") WITH ALL_ERRORMSGS", log);
+                Console.WriteLine("\n  [3/3] Checking database state...");
+                DataTable status = Query(c, "SELECT DATABASEPROPERTYEX(N'" + Lit(db) + "','Status') AS DbStatus");
+                string dbStatus = status.Rows.Count == 0 ? "UNKNOWN" : Convert.ToString(status.Rows[0]["DbStatus"]);
+                Console.WriteLine("  Database status: " + dbStatus);
+                log("Post-repair database status for " + db + ": " + dbStatus);
+
+                if (repairCompleted && String.Compare(dbStatus, "ONLINE", true) == 0)
+                {
+                    Execute(c, "EXEC master.dbo.sp_dboption N'" + Lit(db) + "', N'single user', N'false'");
+                    Console.WriteLine("  MULTI_USER restored.");
+                    log("Restored MULTI_USER for " + db);
+                }
+                else
+                {
+                    Console.WriteLine("  Database was not confirmed ONLINE. SINGLE_USER was left unchanged for manual review.");
+                }
+                Console.WriteLine();
+                Console.WriteLine("  IMPORTANT: validate application data and relationships, then take a new full backup.");
             }
-            finally
+            catch
             {
                 Console.WriteLine();
-                Console.WriteLine("  The database may remain in SINGLE_USER/EMERGENCY mode.");
-                Console.WriteLine("  Do not force MULTI_USER until CHECKDB completes and the state is reviewed.");
+                Console.WriteLine("  Repair sequence did not complete. The database may remain SINGLE_USER or unavailable.");
+                Console.WriteLine("  Do not repeatedly retry. Preserve the files and review the complete log.");
+                throw;
             }
-            log("CHECKDB REPAIR_ALLOW_DATA_LOSS command completed for " + db);
         }
 
         private static void RunDbcc(SqlConnection c, string sql, Action<string> log)
         {
             SqlInfoMessageEventHandler handler = delegate(object sender, SqlInfoMessageEventArgs e)
-            { foreach (SqlError error in e.Errors) { Console.WriteLine("  " + error.Message); log("DBCC: " + error.Message); } };
+            {
+                foreach (SqlError error in e.Errors)
+                {
+                    Console.WriteLine("  " + error.Message);
+                    log("DBCC: " + error.Message);
+                }
+            };
             c.InfoMessage += handler;
             try
             {
                 using (SqlCommand cmd = c.CreateCommand())
                 {
-                    cmd.CommandText = sql; cmd.CommandTimeout = 0;
+                    cmd.CommandText = sql;
+                    cmd.CommandTimeout = 0;
                     using (SqlDataReader reader = cmd.ExecuteReader())
-                        do { while (reader.Read()) for (int i = 0; i < reader.FieldCount; i++)
-                            if (!reader.IsDBNull(i)) Console.WriteLine("  " + Convert.ToString(reader.GetValue(i))); }
+                    {
+                        do
+                        {
+                            while (reader.Read())
+                                for (int i = 0; i < reader.FieldCount; i++)
+                                    if (!reader.IsDBNull(i)) Console.WriteLine("  " + Convert.ToString(reader.GetValue(i)));
+                        }
                         while (reader.NextResult());
+                    }
                 }
             }
             finally { c.InfoMessage -= handler; }
@@ -128,11 +165,24 @@ namespace SQL2000RecoveryAssistant
         {
             DataTable t = new DataTable();
             using (SqlCommand cmd = c.CreateCommand())
-            { cmd.CommandText = sql; cmd.CommandTimeout = 0; using (SqlDataAdapter a = new SqlDataAdapter(cmd)) a.Fill(t); }
+            {
+                cmd.CommandText = sql;
+                cmd.CommandTimeout = 0;
+                using (SqlDataAdapter a = new SqlDataAdapter(cmd)) a.Fill(t);
+            }
             return t;
         }
+
         private static int Execute(SqlConnection c, string sql)
-        { using (SqlCommand cmd = c.CreateCommand()) { cmd.CommandText = sql; cmd.CommandTimeout = 0; return cmd.ExecuteNonQuery(); } }
+        {
+            using (SqlCommand cmd = c.CreateCommand())
+            {
+                cmd.CommandText = sql;
+                cmd.CommandTimeout = 0;
+                return cmd.ExecuteNonQuery();
+            }
+        }
+
         private static string Q(string value) { return "[" + value.Replace("]", "]]") + "]"; }
         private static string Lit(string value) { return value.Replace("'", "''"); }
     }
