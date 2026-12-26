@@ -122,6 +122,7 @@ namespace SQL2000RecoveryAssistant
                 Console.WriteLine("4. Repair with REPAIR_ALLOW_DATA_LOSS (destructive)");
                 Console.WriteLine("5. Export SQL Server 2000 maintenance script library");
                 Console.WriteLine("6. Interactive database fixes / maintenance");
+                Console.WriteLine("7. SUSPECT database recovery / automated repair");
                 Console.WriteLine("0. Exit");
                 Console.Write("Select: ");
                 string choice = Console.ReadLine();
@@ -158,6 +159,12 @@ namespace SQL2000RecoveryAssistant
                 else if (choice == "6")
                 {
                     MaintenanceActions.RunMenu(connection, info.Name, delegate(string message) { WriteLog(message); });
+                    info = GetDatabaseInfo(connection, info.Name);
+                    DisplayDatabase(info);
+                }
+                else if (choice == "7")
+                {
+                    SuspectRecovery.RunMenu(connection, info.Name, delegate(string message) { WriteLog(message); });
                     info = GetDatabaseInfo(connection, info.Name);
                     DisplayDatabase(info);
                 }
