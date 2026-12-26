@@ -14,10 +14,7 @@ namespace SQL2000RecoveryAssistant
             Write(folder, "02_Replication_Cleanup.sql", ReplicationCleanup);
             Write(folder, "03_CheckDB_Repair.sql", CheckDbRepair);
             Write(folder, "04_Rename_SQL_Server.sql", RenameServer);
-            Write(folder, "05_Generate_Alter_Column.sql", AlterColumn);
-            Write(folder, "06_Trim_All_Varchar_Columns.sql", TrimVarchar);
             Write(folder, "07_Remove_Old_Server_Agent_Jobs.sql", AgentJobs);
-            Write(folder, "08_SATNA_Data_Cleanup.sql", SatnaCleanup);
             return folder;
         }
 
@@ -132,68 +129,6 @@ GO
 -- GO
 ";
 
-        private const string AlterColumn = @"/*
- SQL Server 2000 - Generate ALTER COLUMN statements across tables.
- This script GENERATES statements only; it does not execute them.
- Review dependencies, indexes, constraints, data truncation and nullability first.
-*/
-USE [workflow]
-GO
-DECLARE @ColumnPattern varchar(128)
-DECLARE @NewType varchar(100)
-SET @ColumnPattern = '%RecordUser%'
-SET @NewType = 'NVARCHAR(255)'
-
-SELECT
-    'ALTER TABLE ' + QUOTENAME(TABLE_SCHEMA) + '.' + QUOTENAME(TABLE_NAME) +
-    ' ALTER COLUMN ' + QUOTENAME(COLUMN_NAME) + ' ' + @NewType +
-    CASE WHEN IS_NULLABLE = 'YES' THEN ' NULL' ELSE ' NOT NULL' END AS GeneratedSQL
-FROM INFORMATION_SCHEMA.COLUMNS
-WHERE COLUMN_NAME LIKE @ColumnPattern
-ORDER BY TABLE_SCHEMA, TABLE_NAME, ORDINAL_POSITION
-GO
-";
-
-        private const string TrimVarchar = @"/*
- SQL Server 2000 - Trim leading/trailing spaces from every VARCHAR column.
- @Execute defaults to 0. Preview generated UPDATE statements before enabling.
- This can change application data; take a backup and schedule a maintenance window.
-*/
-USE [workflow]
-GO
-SET NOCOUNT ON
-DECLARE @Execute bit
-DECLARE @TableName sysname
-DECLARE @ColumnName sysname
-DECLARE @SQL varchar(8000)
-SET @Execute = 0
-
-DECLARE TrimCursor CURSOR FOR
-SELECT TABLE_NAME, COLUMN_NAME
-FROM INFORMATION_SCHEMA.COLUMNS
-WHERE DATA_TYPE = 'varchar'
-ORDER BY TABLE_NAME, ORDINAL_POSITION
-
-OPEN TrimCursor
-FETCH NEXT FROM TrimCursor INTO @TableName, @ColumnName
-WHILE @@FETCH_STATUS = 0
-BEGIN
-    SET @SQL = 'UPDATE ' + QUOTENAME(@TableName) +
-        ' SET ' + QUOTENAME(@ColumnName) + ' = LTRIM(RTRIM(' +
-        QUOTENAME(@ColumnName) + ')) WHERE ' + QUOTENAME(@ColumnName) +
-        ' <> LTRIM(RTRIM(' + QUOTENAME(@ColumnName) + '))'
-    IF @Execute = 1
-        EXEC (@SQL)
-    ELSE
-        PRINT @SQL
-    FETCH NEXT FROM TrimCursor INTO @TableName, @ColumnName
-END
-CLOSE TrimCursor
-DEALLOCATE TrimCursor
-IF @Execute = 0 PRINT 'PREVIEW ONLY: set @Execute = 1 after reviewing the generated statements.'
-GO
-";
-
         private const string AgentJobs = @"/*
  SQL Server 2000 - Remove SQL Agent jobs owned by an old originating server.
  Preview first. Uses supported sp_delete_job instead of DELETE from msdb system tables.
@@ -230,33 +165,5 @@ ELSE
 GO
 ";
 
-        private const string SatnaCleanup = @"/*
- SATNA data cleanup - originally used for an NVARCHAR-to-numeric conversion issue.
- Verify the business rule and target database before enabling.
- Preview count first. @Execute defaults to 0 and transaction is rolled back.
-*/
-USE [workflow]
-GO
-DECLARE @Execute bit
-SET @Execute = 0
-SELECT COUNT(*) AS RowsMatching
-FROM dbo.behrtgsmsg
-WHERE LEN(sndaccnum) < 3 AND amountsgn = '+'
-
-BEGIN TRANSACTION
-IF @Execute = 1
-BEGIN
-    DELETE FROM dbo.behrtgsmsg
-    WHERE LEN(sndaccnum) < 3 AND amountsgn = '+'
-    SELECT @@ROWCOUNT AS RowsDeleted
-    COMMIT TRANSACTION
-END
-ELSE
-BEGIN
-    PRINT 'PREVIEW ONLY: no rows deleted. Set @Execute = 1 to commit the deletion.'
-    ROLLBACK TRANSACTION
-END
-GO
-";
     }
 }
