@@ -76,14 +76,8 @@ namespace SQL2000RecoveryAssistant
             Console.WriteLine();
             Console.WriteLine("This does NOT make a backup. Stop SQL Server and copy all database files first.");
             Console.WriteLine("This does NOT rebuild a missing/corrupt log. SQL Server 2000's DBCC REBUILD_LOG is undocumented.");
-            Console.Write("Type FULL REPAIR " + db + " to authorize the complete sequence: ");
-            if (Console.ReadLine() != "FULL REPAIR " + db)
-            {
-                Console.WriteLine("  Cancelled; no database changes made.");
-                return;
-            }
-            Console.Write("Confirm offline copies of every MDF/NDF/LDF exist. Type FILES COPIED: ");
-            if (Console.ReadLine() != "FILES COPIED")
+            Console.Write("Confirm you have offline copies. Type FULL REPAIR " + db + " FILES COPIED: ");
+            if (Console.ReadLine() != "FULL REPAIR " + db + " FILES COPIED")
             {
                 Console.WriteLine("  Cancelled; no database changes made.");
                 return;
