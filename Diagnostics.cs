@@ -23,6 +23,7 @@ namespace SQL2000RecoveryAssistant
                 Ui.MenuItem("6", "SQL Server 2000 recovery decision guide");
                 Ui.MenuItem("7", "Read-only index / fragmentation inspection");
                 Ui.MenuItem("8", "Export inventory as CSV");
+                Ui.MenuItem("9", "Analyze recent recovery / CHECKDB log");
                 Ui.MenuItem("0", "Return to main menu");
                 string choice = Ui.ReadChoice();
                 try
@@ -36,6 +37,7 @@ namespace SQL2000RecoveryAssistant
                     else if (choice == "6") ShowRecoveryGuide(c, log);
                     else if (choice == "7") ShowIndexInspection(c, log);
                     else if (choice == "8") ExportCsvReport(c, baseDirectory, log);
+                    else if (choice == "9") AnalyzeRecentLog(baseDirectory, log);
                     else Ui.Warning("Invalid selection.");
                 }
                 catch (Exception ex)
@@ -305,6 +307,61 @@ namespace SQL2000RecoveryAssistant
             }
             Ui.Success("CSV inventory exported: " + path);
             log("CSV inventory exported to " + path);
+        }
+
+        private static void AnalyzeRecentLog(string baseDirectory, Action<string> log)
+        {
+            string[] files = Directory.GetFiles(baseDirectory, "Recovery_*.log");
+            if (files.Length == 0)
+            {
+                Ui.Warning("No Recovery_*.log file was found in the application folder.");
+                return;
+            }
+            Array.Sort(files);
+            string path = files[files.Length - 1];
+            string[] lines = File.ReadAllLines(path);
+            int consistency = 0, io = 0, index = 0, allocation = 0, suspect = 0;
+            Ui.Section("RECOVERY LOG ANALYSIS");
+            Console.WriteLine("  Log file: " + path);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                bool relevant = false;
+                if (ContainsAny(line, new string[] { "8951", "8955" })) { consistency++; relevant = true; }
+                if (ContainsAny(line, new string[] { "823", "824", "825" })) { io++; relevant = true; }
+                if (line.IndexOf("644", StringComparison.OrdinalIgnoreCase) >= 0) { index++; relevant = true; }
+                if (line.IndexOf("allocation error", StringComparison.OrdinalIgnoreCase) >= 0) { allocation++; relevant = true; }
+                if (line.IndexOf("SUSPECT", StringComparison.OrdinalIgnoreCase) >= 0) { suspect++; relevant = true; }
+                if (relevant) Console.WriteLine("  " + line);
+            }
+            Console.WriteLine();
+            Console.WriteLine("  Signal counts (a line may contribute to more than one category):");
+            Console.WriteLine("    Consistency messages 8951/8955 : " + consistency);
+            Console.WriteLine("    I/O messages 823/824/825       : " + io);
+            Console.WriteLine("    Index entry messages 644       : " + index);
+            Console.WriteLine("    Allocation-error mentions      : " + allocation);
+            Console.WriteLine("    SUSPECT mentions                : " + suspect);
+            Console.WriteLine();
+            if (io > 0)
+            {
+                Ui.Error("Possible storage/I/O problem: investigate Windows System log, controller, disks and cabling before repair.");
+            }
+            if (consistency > 0 || index > 0 || allocation > 0)
+            {
+                Ui.Warning("Database consistency/index damage is indicated. Preserve offline file copies; run read-only CHECKDB and review its complete output.");
+            }
+            if (suspect > 0)
+            {
+                Ui.Warning("SUSPECT state detected in the log. Identify the first recovery failure, not just the final SUSPECT message.");
+            }
+            if (io == 0 && consistency == 0 && index == 0 && allocation == 0 && suspect == 0)
+            {
+                Console.WriteLine("  No recognized corruption/I/O signatures found in this log.");
+            }
+            Console.WriteLine();
+            Console.WriteLine("  This is a heuristic text scan, not a DBCC parser or proof of database health.");
+            Console.WriteLine("  Never run REPAIR_ALLOW_DATA_LOSS solely because this analyzer found a keyword.");
+            log("Analyzed recovery log " + path + "; 895x=" + consistency + "; I/O=" + io + "; 644=" + index);
         }
 
         private static string Csv(string value)
