@@ -1,80 +1,98 @@
 # SQL2000 Recovery Assistant
 
-**Version 2.0.0** · C# 2.0 · .NET Framework 2.0 · SQL Server 2000
+**Version 2.1.0** · C# 2.0 · .NET Framework 2.0 · SQL Server 2000
 
-A legacy SQL Server diagnostic and maintenance console utility, designed for SQL Server 2000 environments and compatible with older Windows Server deployments.
+A safe-first operator console for legacy SQL Server 2000 database diagnostics, maintenance and guided recovery.
 
-## Version 2 highlights
+## Version 2.1
 
-- Guided SUSPECT database diagnosis and a separately confirmed REPAIR_ALLOW_DATA_LOSS workflow.
-- Post-repair CHECKDB verification now fails closed: MULTI_USER is restored only when CHECKDB explicitly reports zero allocation and zero consistency errors and the database reports ONLINE.
-- Legacy SQL Server 2000 catalog queries (master..sysdatabases, master..sysaltfiles) rather than modern catalog views.
-- Interactive maintenance menu for replication cleanup, conflict-table handling, CHECKDB REPAIR_REBUILD, SQL Agent job cleanup and registered server-name maintenance.
-- Timestamped operation logs, masked SQL password input and a console-oriented operator interface.
-- Versioned executable metadata and repeatable Windows CI build/release packaging.
+- Professional console dashboard with consistent navigation, section headers, status colors and operation feedback.
+- Server/database inventory with state, access mode, file count and estimated database size.
+- SQL Server ERRORLOG inspection using the legacy error-log reader.
+- Heuristic recovery-log analyzer for common SQL I/O and consistency signatures (823/824/825, 8951/8955, 644 and allocation-error mentions).
+- Recovery decision guide based on database state and the legacy SUSPECT status bit.
+- Database file inventory with logical names, physical paths, file IDs and sizes.
+- Read-only DBCC SHOWCONTIG index-layout inspection.
+- Read-only orphaned database-user report (sp_change_users_login Report mode).
+- HTML health report and CSV inventory export.
+- Destructive REPAIR_ALLOW_DATA_LOSS and REPAIR_REBUILD flows now require a clean, explicit post-repair CHECKDB summary before MULTI_USER can be restored. If verification is missing, inconclusive or reports errors, SINGLE_USER is retained.
+- SQL Server 2000-compatible catalogs and syntax; .NET Framework 2.0 target retained.
 
 ## Main menu
 
 1. Refresh database status and file inventory.
 2. Create a full database backup (requires ONLINE).
-3. Run read-only DBCC CHECKDB (requires ONLINE).
-4. Run REPAIR_ALLOW_DATA_LOSS after explicit confirmation (destructive).
-5. Export the SQL Server 2000 maintenance script library.
-6. Run interactive database maintenance actions.
-7. Open SUSPECT database diagnosis and guided recovery.
-0. Exit.
+3. Run read-only DBCC CHECKDB.
+4. Run last-resort REPAIR_ALLOW_DATA_LOSS (destructive).
+5. Export SQL Server 2000 maintenance scripts.
+6. Interactive database maintenance.
+7. SUSPECT database diagnosis and guided recovery.
+8. Diagnostics, ERRORLOG and health reports.
 
-## SUSPECT recovery: important limitations
+## Diagnostics menu
+
+- Server and database health overview.
+- Active SQL Server ERRORLOG scan.
+- Orphaned database-user report (Report mode only).
+- HTML health report.
+- Physical database file inventory.
+- SQL Server 2000 recovery decision guide.
+- Read-only DBCC SHOWCONTIG index inspection.
+- CSV database inventory.
+- Heuristic analysis of the latest application recovery log.
+
+The ERRORLOG and recovery-log analyzers are aids for triage. They do not replace a complete DBCC CHECKDB review and cannot prove that a database is healthy.
+
+## SUSPECT recovery and repair safety
 
 SQL Server 2000 does not provide the later EMERGENCY database state. This tool does not edit master..sysdatabases status bits, blindly clear SUSPECT, restart SQL Server, rename/delete database files, or run undocumented DBCC REBUILD_LOG.
 
-The guided repair path:
+The guided SUSPECT repair path:
 1. Requires the operator to confirm that offline copies of every MDF/NDF/LDF file have been made while the SQL Server service is stopped.
 2. Requests SINGLE_USER access.
 3. Runs DBCC CHECKDB with REPAIR_ALLOW_DATA_LOSS.
 4. Runs a separate read-only CHECKDB.
 5. Restores MULTI_USER only when the verification summary is explicitly detected as zero allocation errors and zero consistency errors, and the database is ONLINE. Missing, unrecognized or non-zero verification output leaves the database in SINGLE_USER for manual investigation.
 
-**This is a last-resort repair, not a universal SUSPECT recovery procedure.** A failed log redo, missing/corrupt log, storage failure or metadata corruption may require a different recovery path. It does not automatically rebuild a transaction log or create a backup of a SUSPECT database.
+The ordinary REPAIR_ALLOW_DATA_LOSS and REPAIR_REBUILD menu paths apply the same fail-closed verification principle.
 
-## Maintenance actions
+This is not a universal SUSPECT recovery procedure. A failed log redo, missing/corrupt log, storage failure or metadata corruption may require a different recovery path. The application does not automatically rebuild a transaction log or copy database files.
+
+## Maintenance menu
 
 The interactive maintenance menu intentionally excludes:
 - Bulk conversion of matching columns to NVARCHAR(255).
 - Global trimming of VARCHAR columns.
 - SATNA deletion of invalid behrtgsmsg rows.
 
-These actions were removed from the interactive maintenance menu and its associated script exports. Destructive maintenance should be tested on a disposable copy and performed only with a verified backup.
+The menu includes replication conflict-table discovery, replication cleanup, REPAIR_REBUILD, old SQL Agent job cleanup and registered server-name maintenance. Review each destructive action carefully and run it only in an approved maintenance window.
 
 ## Safety checklist
 
 Before any destructive operation:
 
-- Stop SQL Server and make offline copies of all MDF, NDF and LDF files to a separate storage location.
-- Preserve the SQL Server ERRORLOG and relevant Windows/System event logs.
+- Stop SQL Server and make offline copies of all MDF, NDF and LDF files to separate storage.
+- Preserve SQL Server ERRORLOG and relevant Windows System event logs.
 - Resolve disk, controller and I/O errors before database repair.
-- Use a maintenance window and ensure no other application or administrator is connected.
+- Ensure no other application or administrator is occupying the SINGLE_USER connection.
+- Use a maintenance window and verify backups.
 - After repair, validate application-level data and relationships and take a new full backup.
 
-A successful CHECKDB does not prove application-level business data is correct.
+A successful CHECKDB does not prove application-level business data is correct. The tool intentionally leaves SINGLE_USER in place when verification is uncertain; an administrator must then investigate and decide how to proceed.
 
-## Build
+## Build and run
 
 Open SQL2000-Recovery-Assistant.csproj in Visual Studio 2008 or build with an MSBuild/.NET Framework 2.0 reference-assembly toolchain.
 
-Output: bin\\Release\\SQL2000-Recovery-Assistant.exe
+The GitHub Actions workflow builds on Windows, packages the executable and README, and publishes tagged releases from main.
 
-GitHub Actions builds the application on Windows and packages the EXE with this README.
-
-## Run
-
-Launch the EXE and enter the SQL Server host, SQL login, password and database name. Backup paths are interpreted by the SQL Server service machine, not necessarily the workstation running this utility. Full diagnostics, backup and repair generally require a sysadmin-level SQL login.
+Launch the executable and enter the SQL Server host, SQL login, password and database name. Backup paths are interpreted by the SQL Server host, not necessarily the workstation running this utility. Most diagnostic, backup and repair actions require sysadmin-level permissions.
 
 ## Compatibility
 
 - C# 2.0 language syntax
 - .NET Framework 2.0
 - System.Data.SqlClient
-- SQL Server 2000 system catalogs and command syntax
+- SQL Server 2000 catalogs and DBCC syntax
 
-**Use at your own risk. Always test against a copy before touching production databases.**
+Use at your own risk. Test against a copy before touching production databases.
