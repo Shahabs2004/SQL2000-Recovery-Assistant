@@ -64,12 +64,12 @@ jobs:
           retention-days: 30
 
       - name: Publish GitHub Release
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release-v2]')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: auto-${{ github.run_id }}
+          tag_name: v2.0.0
           target_commitish: ${{ github.sha }}
-          name: Automated build ${{ github.run_number }}
+          name: SQL2000 Recovery Assistant v2.0.0
           body: |
             Automatically generated release for commit ${{ github.sha }}.
 
