@@ -84,7 +84,7 @@ namespace SQL2000RecoveryAssistant
 
         private static void ShowIntro()
         {
-            Ui.Header("VERSION 2.1 | OPERATIONS CONSOLE", "SQL Server 2000 diagnostics, maintenance and recovery");
+            Ui.Header("VERSION 2.3 | OPERATIONS CONSOLE", "SQL Server 2000 diagnostics, maintenance and recovery");
             Console.WriteLine("  Connected operation mode: SQL authentication");
             Console.WriteLine("  Safety model             : read-only first; explicit confirmation for destructive actions");
             Console.WriteLine("  Runtime                  : .NET Framework 2.0");
@@ -109,6 +109,8 @@ namespace SQL2000RecoveryAssistant
                 Ui.MenuItem("6", "Interactive database maintenance");
                 Ui.MenuItem("7", "SUSPECT database diagnosis and guided recovery");
                 Ui.MenuItem("8", "Diagnostics, ERRORLOG and health reports");
+                Ui.MenuItem("9", "Recovery preflight (files, state and drive space)");
+                Ui.MenuItem("10", "CHECKDB intelligence / corruption classification");
                 Ui.MenuItem("0", "Exit");
                 string choice = Ui.ReadChoice();
 
@@ -163,6 +165,16 @@ namespace SQL2000RecoveryAssistant
                     {
                         Diagnostics.RunMenu(connection, AppDomain.CurrentDomain.BaseDirectory,
                             delegate(string message) { WriteLog(message); });
+                    }
+                    else if (choice == "9")
+                    {
+                        OperationsSafety.RunPreflight(connection, info.Name, delegate(string message) { WriteLog(message); });
+                        Pause();
+                    }
+                    else if (choice == "10")
+                    {
+                        OperationsSafety.RunCheckDbAnalysis(connection, info.Name, delegate(string message) { WriteLog(message); });
+                        Pause();
                     }
                     else
                     {
