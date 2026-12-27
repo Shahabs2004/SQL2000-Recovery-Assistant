@@ -1,10 +1,10 @@
 # SQL2000 Recovery Assistant
 
-**Version 2.1.0** · C# 2.0 · .NET Framework 2.0 · SQL Server 2000
+**Version 2.2.0** · C# 2.0 · .NET Framework 2.0 · SQL Server 2000
 
 A safe-first operator console for legacy SQL Server 2000 database diagnostics, maintenance and guided recovery.
 
-## Version 2.1
+## Version 2.2
 
 - Professional console dashboard with consistent navigation, section headers, status colors and operation feedback.
 - Server/database inventory with state, access mode, file count and estimated database size.
@@ -17,6 +17,9 @@ A safe-first operator console for legacy SQL Server 2000 database diagnostics, m
 - HTML health report and CSV inventory export.
 - Destructive REPAIR_ALLOW_DATA_LOSS and REPAIR_REBUILD flows now require a clean, explicit post-repair CHECKDB summary before MULTI_USER can be restored. If verification is missing, inconclusive or reports errors, SINGLE_USER is retained.
 - SQL Server 2000-compatible catalogs and syntax; .NET Framework 2.0 target retained.
+- Backup-media verification using RESTORE VERIFYONLY (does not replace a test restore).
+- Explicit, guarded orphaned-user remapping to an already-existing SQL login; no login creation or password reset.
+- Database compatibility-level inventory from master..sysdatabases.
 
 ## Main menu
 
@@ -40,6 +43,9 @@ A safe-first operator console for legacy SQL Server 2000 database diagnostics, m
 - Read-only DBCC SHOWCONTIG index inspection.
 - CSV database inventory.
 - Heuristic analysis of the latest application recovery log.
+- RESTORE VERIFYONLY for an existing backup file on the SQL Server host.
+- Explicit orphaned-user-to-existing-login mapping after principal checks and exact typed confirmation.
+- Compatibility-level inventory.
 
 The ERRORLOG and recovery-log analyzers are aids for triage. They do not replace a complete DBCC CHECKDB review and cannot prove that a database is healthy.
 

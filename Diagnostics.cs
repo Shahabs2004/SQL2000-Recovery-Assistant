@@ -24,6 +24,9 @@ namespace SQL2000RecoveryAssistant
                 Ui.MenuItem("7", "Read-only index / fragmentation inspection");
                 Ui.MenuItem("8", "Export inventory as CSV");
                 Ui.MenuItem("9", "Analyze recent recovery / CHECKDB log");
+                Ui.MenuItem("10", "Verify a backup file (RESTORE VERIFYONLY)");
+                Ui.MenuItem("11", "Map an orphaned user to an existing login");
+                Ui.MenuItem("12", "Database compatibility-level inventory");
                 Ui.MenuItem("0", "Return to main menu");
                 string choice = Ui.ReadChoice();
                 try
@@ -38,6 +41,9 @@ namespace SQL2000RecoveryAssistant
                     else if (choice == "7") ShowIndexInspection(c, log);
                     else if (choice == "8") ExportCsvReport(c, baseDirectory, log);
                     else if (choice == "9") AnalyzeRecentLog(baseDirectory, log);
+                    else if (choice == "10") VerifyBackup(c, log);
+                    else if (choice == "11") MapOrphanedUser(c, log);
+                    else if (choice == "12") ShowCompatibilityLevels(c, log);
                     else Ui.Warning("Invalid selection.");
                 }
                 catch (Exception ex)
@@ -307,6 +313,91 @@ namespace SQL2000RecoveryAssistant
             }
             Ui.Success("CSV inventory exported: " + path);
             log("CSV inventory exported to " + path);
+        }
+
+
+        private static void VerifyBackup(SqlConnection c, Action<string> log)
+        {
+            string path = Ui.ReadRequired("Backup file path on SQL Server host");
+            if (path.IndexOf("'") >= 0) throw new ApplicationException("Apostrophes are not allowed in backup paths.");
+            Ui.Section("BACKUP MEDIA VERIFICATION");
+            Console.WriteLine("  RESTORE VERIFYONLY reads the backup media; it does not restore a database.");
+            Console.WriteLine("  It is not a substitute for a test restore.");
+            using (SqlCommand cmd = c.CreateCommand())
+            {
+                cmd.CommandText = "RESTORE VERIFYONLY FROM DISK = N'" + Lit(path) + "'";
+                cmd.CommandTimeout = 0;
+                cmd.ExecuteNonQuery();
+            }
+            Ui.Success("SQL Server reported that the backup set is valid for VERIFYONLY.");
+            log("RESTORE VERIFYONLY completed successfully for " + path);
+        }
+
+        private static void MapOrphanedUser(SqlConnection c, Action<string> log)
+        {
+            string db = Ui.ReadRequired("Database name");
+            string user = Ui.ReadRequired("Orphaned database user name");
+            string login = Ui.ReadRequired("Existing SQL Server login name");
+            if (String.Equals(user, "dbo", StringComparison.OrdinalIgnoreCase) ||
+                String.Equals(user, "guest", StringComparison.OrdinalIgnoreCase) ||
+                String.Equals(user, "sys", StringComparison.OrdinalIgnoreCase))
+                throw new ApplicationException("System database principals cannot be remapped by this helper.");
+
+            object databaseId = Scalar(c, "SELECT DB_ID(N'" + Lit(db) + "')");
+            if (databaseId == null || databaseId == DBNull.Value)
+                throw new ApplicationException("Database was not found.");
+            object loginCount = Scalar(c, "SELECT COUNT(*) FROM master..syslogins WHERE name=N'" + Lit(login) + "'");
+            if (Convert.ToInt32(loginCount) != 1)
+                throw new ApplicationException("The specified SQL Server login does not exist uniquely. This helper does not create logins.");
+            object userCount = Scalar(c, "SELECT COUNT(*) FROM " + Q(db) + "..sysusers WHERE name=N'" + Lit(user) + "'");
+            if (Convert.ToInt32(userCount) != 1)
+                throw new ApplicationException("The specified database user does not exist uniquely.");
+
+            Ui.Section("ORPHANED USER MAPPING");
+            Console.WriteLine("  Database user : " + user);
+            Console.WriteLine("  Target login  : " + login);
+            Console.WriteLine("  This changes the database user's SID mapping; it does not create a login or reset a password.");
+            Console.Write("  Type exactly MAP " + user + " TO " + login + " to continue: ");
+            if (Console.ReadLine() != "MAP " + user + " TO " + login)
+            {
+                Ui.Warning("Mapping cancelled.");
+                return;
+            }
+            using (SqlCommand cmd = c.CreateCommand())
+            {
+                cmd.CommandText = "USE " + Q(db) + "; EXEC sp_change_users_login 'Update_One', '" +
+                    Lit(user) + "', '" + Lit(login) + "'";
+                cmd.CommandTimeout = 0;
+                cmd.ExecuteNonQuery();
+            }
+            Ui.Success("User mapping procedure completed. Re-run the orphaned-user report to verify.");
+            log("Mapped database user " + db + "." + user + " to existing login " + login);
+        }
+
+        private static void ShowCompatibilityLevels(SqlConnection c, Action<string> log)
+        {
+            Ui.Section("DATABASE COMPATIBILITY LEVELS");
+            DataTable t = new DataTable();
+            using (SqlCommand cmd = c.CreateCommand())
+            {
+                cmd.CommandText = "SELECT name, cmptlevel FROM master..sysdatabases ORDER BY name";
+                cmd.CommandTimeout = 60;
+                using (SqlDataAdapter a = new SqlDataAdapter(cmd)) a.Fill(t);
+            }
+            Console.WriteLine("  {0,-32} {1,-16} {2}", "DATABASE", "LEVEL", "INTERPRETATION");
+            Console.WriteLine("  " + new String('-', 76));
+            for (int i = 0; i < t.Rows.Count; i++)
+            {
+                int level = Convert.ToInt32(t.Rows[i]["cmptlevel"]);
+                string description = level == 80 ? "SQL Server 2000" :
+                    level == 70 ? "SQL Server 7.0" :
+                    level == 65 ? "SQL Server 6.5" : "Legacy / engine-specific";
+                Console.WriteLine("  {0,-32} {1,-16} {2}",
+                    Clip(Convert.ToString(t.Rows[i]["name"]), 32), level, description);
+            }
+            Console.WriteLine();
+            Console.WriteLine("  Compatibility level controls language behavior; it does not change the database file format.");
+            log("Compatibility-level inventory displayed; databases=" + t.Rows.Count);
         }
 
         private static void AnalyzeRecentLog(string baseDirectory, Action<string> log)
