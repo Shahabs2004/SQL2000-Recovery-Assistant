@@ -19,6 +19,10 @@ namespace SQL2000RecoveryAssistant
                 Ui.MenuItem("2", "Inspect SQL Server ERRORLOG");
                 Ui.MenuItem("3", "Report orphaned database users");
                 Ui.MenuItem("4", "Generate HTML health report");
+                Ui.MenuItem("5", "Inspect database files and paths");
+                Ui.MenuItem("6", "SQL Server 2000 recovery decision guide");
+                Ui.MenuItem("7", "Read-only index / fragmentation inspection");
+                Ui.MenuItem("8", "Export inventory as CSV");
                 Ui.MenuItem("0", "Return to main menu");
                 string choice = Ui.ReadChoice();
                 try
@@ -28,6 +32,10 @@ namespace SQL2000RecoveryAssistant
                     else if (choice == "2") ShowErrorLog(c, log);
                     else if (choice == "3") ShowOrphanedUsers(c, log);
                     else if (choice == "4") ExportHtmlReport(c, baseDirectory, log);
+                    else if (choice == "5") ShowFileInventory(c, log);
+                    else if (choice == "6") ShowRecoveryGuide(c, log);
+                    else if (choice == "7") ShowIndexInspection(c, log);
+                    else if (choice == "8") ExportCsvReport(c, baseDirectory, log);
                     else Ui.Warning("Invalid selection.");
                 }
                 catch (Exception ex)
@@ -171,6 +179,139 @@ namespace SQL2000RecoveryAssistant
             Ui.Success("HTML report saved: " + path);
             log("HTML health report exported to " + path);
         }
+
+        private static void ShowFileInventory(SqlConnection c, Action<string> log)
+        {
+            string db = Ui.ReadRequired("Database name");
+            DataTable t = new DataTable();
+            using (SqlCommand cmd = c.CreateCommand())
+            {
+                cmd.CommandText = "SELECT name, filename, fileid, size, status FROM master..sysaltfiles WHERE dbid=DB_ID(N'" + Lit(db) + "') ORDER BY fileid";
+                cmd.CommandTimeout = 0;
+                using (SqlDataAdapter a = new SqlDataAdapter(cmd)) a.Fill(t);
+            }
+            Ui.Section("DATABASE FILE INVENTORY: " + db);
+            Console.WriteLine("  {0,-20} {1,-6} {2,12} {3}", "LOGICAL NAME", "ID", "SIZE (MB)", "PHYSICAL PATH");
+            Console.WriteLine("  " + new String('-', 100));
+            for (int i = 0; i < t.Rows.Count; i++)
+            {
+                DataRow r = t.Rows[i];
+                double mb = Convert.ToDouble(r["size"]) * 8.0 / 1024.0;
+                Console.WriteLine("  {0,-20} {1,-6} {2,12:N1} {3}",
+                    Clip(Convert.ToString(r["name"]), 20), r["fileid"], mb, r["filename"]);
+            }
+            Console.WriteLine();
+            Console.WriteLine("  Stop SQL Server before copying MDF/NDF/LDF files.");
+            Console.WriteLine("  Preserve original files unchanged and copy to separate storage.");
+            log("File inventory inspected for " + db + "; files=" + t.Rows.Count);
+        }
+
+        private static void ShowRecoveryGuide(SqlConnection c, Action<string> log)
+        {
+            string db = Ui.ReadRequired("Database name");
+            object statusValue = Scalar(c, "SELECT DATABASEPROPERTYEX(N'" + Lit(db) + "','Status')");
+            string status = Convert.ToString(statusValue);
+            object bitsValue = Scalar(c, "SELECT status FROM master..sysdatabases WHERE name=N'" + Lit(db) + "'");
+            int bits = Convert.ToInt32(bitsValue);
+            Ui.Section("RECOVERY DECISION GUIDE");
+            Console.WriteLine("  Database: " + db);
+            Console.WriteLine("  Engine status: " + status);
+            Console.WriteLine("  Legacy status bitmask: " + bits);
+            if ((bits & 256) == 256 || String.Equals(status, "SUSPECT", StringComparison.OrdinalIgnoreCase))
+            {
+                Ui.Error("SUSPECT: do not clear catalog bits or repeatedly restart the service.");
+                Console.WriteLine("  1. Preserve offline copies of every MDF/NDF/LDF file.");
+                Console.WriteLine("  2. Read ERRORLOG and identify the first recovery failure.");
+                Console.WriteLine("  3. Check storage, permissions, disk space and file availability.");
+                Console.WriteLine("  4. Run guided CHECKDB repair only after accepting potential data loss.");
+                Console.WriteLine("  SQL Server 2000 has no supported EMERGENCY database state.");
+            }
+            else if (String.Equals(status, "RECOVERY_PENDING", StringComparison.OrdinalIgnoreCase))
+            {
+                Ui.Warning("RECOVERY_PENDING: SQL Server cannot start database recovery.");
+                Console.WriteLine("  Check file paths, storage health, disk space and SQL Server service-account permissions.");
+                Console.WriteLine("  Inspect ERRORLOG before attempting repair.");
+            }
+            else if (String.Equals(status, "RECOVERING", StringComparison.OrdinalIgnoreCase) ||
+                     String.Equals(status, "RESTORING", StringComparison.OrdinalIgnoreCase))
+            {
+                Ui.Warning("Recovery/restore is in progress or awaiting a restore sequence.");
+                Console.WriteLine("  Do not interrupt recovery or bring the database online prematurely.");
+                Console.WriteLine("  Review restore history and ERRORLOG.");
+            }
+            else if (String.Equals(status, "OFFLINE", StringComparison.OrdinalIgnoreCase))
+            {
+                Ui.Warning("OFFLINE: confirm whether the database was intentionally taken offline.");
+                Console.WriteLine("  Verify maintenance records and file availability before bringing it online.");
+            }
+            else if (String.Equals(status, "ONLINE", StringComparison.OrdinalIgnoreCase))
+            {
+                Ui.Success("ONLINE: start with read-only DBCC CHECKDB and a verified full backup.");
+                Console.WriteLine("  Validate application-level data after any repair.");
+            }
+            else
+            {
+                Ui.Warning("Status is not classified. Preserve files and inspect ERRORLOG before action.");
+            }
+            log("Recovery decision guide displayed for " + db + "; status=" + status + "; bits=" + bits);
+        }
+
+        private static void ShowIndexInspection(SqlConnection c, Action<string> log)
+        {
+            string db = Ui.ReadRequired("Database name");
+            Ui.Section("READ-ONLY INDEX INSPECTION");
+            Console.WriteLine("  DBCC SHOWCONTIG reports physical index layout; it does not repair corruption.");
+            using (SqlCommand cmd = c.CreateCommand())
+            {
+                cmd.CommandText = "USE " + Q(db) + "; DBCC SHOWCONTIG WITH TABLERESULTS, ALL_INDEXES";
+                cmd.CommandTimeout = 0;
+                using (SqlDataReader reader = cmd.ExecuteReader())
+                {
+                    do
+                    {
+                        while (reader.Read())
+                        {
+                            StringBuilder row = new StringBuilder();
+                            for (int i = 0; i < reader.FieldCount; i++)
+                            {
+                                if (i > 0) row.Append(" | ");
+                                if (!reader.IsDBNull(i)) row.Append(Convert.ToString(reader.GetValue(i)));
+                            }
+                            if (row.Length > 0) Console.WriteLine("  " + row.ToString());
+                        }
+                    } while (reader.NextResult());
+                }
+            }
+            log("DBCC SHOWCONTIG completed for " + db);
+        }
+
+        private static void ExportCsvReport(SqlConnection c, string baseDirectory, Action<string> log)
+        {
+            DataTable t = GetInventory(c);
+            string path = Path.Combine(baseDirectory, "SQL2000-Inventory-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".csv");
+            using (StreamWriter w = new StreamWriter(path, false, new UTF8Encoding(true)))
+            {
+                w.WriteLine("Database,Status,UserAccess,FileCount,SizeMB,StatusBits");
+                for (int i = 0; i < t.Rows.Count; i++)
+                {
+                    DataRow r = t.Rows[i];
+                    w.WriteLine(Csv(Convert.ToString(r["name"])) + "," +
+                        Csv(Convert.ToString(r["DbStatus"])) + "," +
+                        Csv(Convert.ToString(r["UserAccess"])) + "," +
+                        Csv(Convert.ToString(r["FileCount"])) + "," +
+                        Csv(r["SizeMB"] == DBNull.Value ? "0" : Convert.ToDouble(r["SizeMB"]).ToString("0.0")) + "," +
+                        Csv(Convert.ToString(r["status"])));
+                }
+            }
+            Ui.Success("CSV inventory exported: " + path);
+            log("CSV inventory exported to " + path);
+        }
+
+        private static string Csv(string value)
+        {
+            return "\"" + (value == null ? "" : value.Replace("\"", "\"\"")) + "\"";
+        }
+        private static string Lit(string value) { return value.Replace("'", "''"); }
 
         private static object Scalar(SqlConnection c, string sql)
         {
