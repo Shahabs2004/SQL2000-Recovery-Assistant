@@ -1,10 +1,10 @@
 # SQL2000 Recovery Assistant
 
-**Version 2.2.0** · C# 2.0 · .NET Framework 2.0 · SQL Server 2000
+**Version 2.3.0** · C# 2.0 · .NET Framework 2.0 · SQL Server 2000
 
 A safe-first operator console for legacy SQL Server 2000 database diagnostics, maintenance and guided recovery.
 
-## Version 2.2
+## Version 2.3
 
 - Professional console dashboard with consistent navigation, section headers, status colors and operation feedback.
 - Server/database inventory with state, access mode, file count and estimated database size.
@@ -20,6 +20,9 @@ A safe-first operator console for legacy SQL Server 2000 database diagnostics, m
 - Backup-media verification using RESTORE VERIFYONLY (does not replace a test restore).
 - Explicit, guarded orphaned-user remapping to an already-existing SQL login; no login creation or password reset.
 - Database compatibility-level inventory from master..sysdatabases.
+- Recovery preflight: database state/access, MDF/NDF/LDF paths, SQL Server-host file visibility through xp_fileexist, drive free-space inventory through xp_fixeddrives, and allocated database size.
+- Read-only CHECKDB intelligence: message-level triage for I/O, allocation, consistency, index/key and metadata signatures, explicit summary detection, elapsed time and conservative next-step guidance.
+- Sequenced timestamped audit trail (`Audit_*.log`) alongside the detailed operation log; all existing logged actions, operator confirmations, DBCC messages, errors and verification outcomes are recorded.
 
 ## Main menu
 
@@ -31,6 +34,8 @@ A safe-first operator console for legacy SQL Server 2000 database diagnostics, m
 6. Interactive database maintenance.
 7. SUSPECT database diagnosis and guided recovery.
 8. Diagnostics, ERRORLOG and health reports.
+9. Recovery preflight (database state, file visibility and drive space).
+10. Read-only CHECKDB intelligence / corruption classification.
 
 ## Diagnostics menu
 
@@ -47,7 +52,7 @@ A safe-first operator console for legacy SQL Server 2000 database diagnostics, m
 - Explicit orphaned-user-to-existing-login mapping after principal checks and exact typed confirmation.
 - Compatibility-level inventory.
 
-The ERRORLOG and recovery-log analyzers are aids for triage. They do not replace a complete DBCC CHECKDB review and cannot prove that a database is healthy.
+The ERRORLOG, recovery-log and CHECKDB analyzers are aids for triage. They do not replace a complete DBCC CHECKDB review and cannot prove that a database is healthy.
 
 ## SUSPECT recovery and repair safety
 
@@ -83,6 +88,12 @@ Before any destructive operation:
 - Ensure no other application or administrator is occupying the SINGLE_USER connection.
 - Use a maintenance window and verify backups.
 - After repair, validate application-level data and relationships and take a new full backup.
+
+Preflight file visibility and free-space checks run from the SQL Server host; they do not prove that files are readable, storage is healthy, or backups are restorable. Drive free space is reported as an observation, not treated as a universal repair-space guarantee.
+
+CHECKDB classification is heuristic and message-based. It groups output for operator review; it does not infer a safe repair mode, automatically rebuild indexes, or launch REPAIR_ALLOW_DATA_LOSS. I/O signals take priority: fix storage problems before database repair.
+
+The sequenced audit trail is written beside the executable. Preserve both `Recovery_*.log` and `Audit_*.log` with the database file copies and ERRORLOG when escalating a recovery incident. These local logs may contain database names, paths and SQL error details; protect them as operational records.
 
 A successful CHECKDB does not prove application-level business data is correct. The tool intentionally leaves SINGLE_USER in place when verification is uncertain; an administrator must then investigate and decide how to proceed.
 
