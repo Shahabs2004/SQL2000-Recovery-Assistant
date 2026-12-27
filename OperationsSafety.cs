@@ -153,6 +153,10 @@ namespace SQL2000RecoveryAssistant
             for (int i = 0; i < messages.Count; i++)
             {
                 string m = messages[i];
+                // The final CHECKDB summary contains the words "allocation errors" and
+                // "consistency errors" even when both counts are zero; do not classify it as damage.
+                if (Regex.IsMatch(m, @"CHECKDB found\s+\d+ allocation errors and\s+\d+ consistency errors", RegexOptions.IgnoreCase))
+                    continue;
                 if (Has(m, new string[] { "823", "824", "825", "I/O error", "operating system error" })) io++;
                 else if (Has(m, new string[] { "allocation error", "890", "891", "892", "893" })) allocation++;
                 else if (Has(m, new string[] { "8951", "8955", "896", "consistency" })) consistency++;
