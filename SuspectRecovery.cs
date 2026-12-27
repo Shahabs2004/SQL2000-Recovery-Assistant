@@ -1,6 +1,7 @@
 using System;
 using System.Data;
 using System.Data.SqlClient;
+using System.Text.RegularExpressions;
 
 namespace SQL2000RecoveryAssistant
 {
@@ -94,22 +95,27 @@ namespace SQL2000RecoveryAssistant
                 repairCompleted = true;
 
                 Console.WriteLine("\n  [2/3] Running post-repair CHECKDB...");
-                RunDbcc(c, "DBCC CHECKDB (" + Q(db) + ") WITH ALL_ERRORMSGS", log);
+                bool verificationPassed = RunDbcc(c, "DBCC CHECKDB (" + Q(db) + ") WITH ALL_ERRORMSGS", log);
                 Console.WriteLine("\n  [3/3] Checking database state...");
                 DataTable status = Query(c, "SELECT DATABASEPROPERTYEX(N'" + Lit(db) + "','Status') AS DbStatus");
                 string dbStatus = status.Rows.Count == 0 ? "UNKNOWN" : Convert.ToString(status.Rows[0]["DbStatus"]);
                 Console.WriteLine("  Database status: " + dbStatus);
                 log("Post-repair database status for " + db + ": " + dbStatus);
 
-                if (repairCompleted && String.Compare(dbStatus, "ONLINE", true) == 0)
+                if (repairCompleted && verificationPassed && String.Compare(dbStatus, "ONLINE", true) == 0)
                 {
                     Execute(c, "EXEC master.dbo.sp_dboption N'" + Lit(db) + "', N'single user', N'false'");
-                    Console.WriteLine("  MULTI_USER restored.");
-                    log("Restored MULTI_USER for " + db);
+                    Console.WriteLine("  CHECKDB verification is clean; MULTI_USER restored.");
+                    log("CHECKDB verification passed; restored MULTI_USER for " + db);
                 }
                 else
                 {
-                    Console.WriteLine("  Database was not confirmed ONLINE. SINGLE_USER was left unchanged for manual review.");
+                    Console.ForegroundColor = ConsoleColor.Red;
+                    Console.WriteLine("  Verification was not conclusively clean or the database is not ONLINE.");
+                    Console.WriteLine("  SINGLE_USER was deliberately retained for manual investigation.");
+                    Console.ResetColor();
+                    log("Did not restore MULTI_USER. repairCompleted=" + repairCompleted +
+                        "; verificationPassed=" + verificationPassed + "; status=" + dbStatus);
                 }
                 Console.WriteLine();
                 Console.WriteLine("  IMPORTANT: validate application data and relationships, then take a new full backup.");
@@ -123,14 +129,23 @@ namespace SQL2000RecoveryAssistant
             }
         }
 
-        private static void RunDbcc(SqlConnection c, string sql, Action<string> log)
+        // Require CHECKDB's explicit zero/zero summary; missing or non-zero output fails closed.
+        private static bool RunDbcc(SqlConnection c, string sql, Action<string> log)
         {
+            bool summaryFound = false;
+            bool cleanSummaryFound = false;
             SqlInfoMessageEventHandler handler = delegate(object sender, SqlInfoMessageEventArgs e)
             {
                 foreach (SqlError error in e.Errors)
                 {
-                    Console.WriteLine("  " + error.Message);
-                    log("DBCC: " + error.Message);
+                    string message = error.Message == null ? String.Empty : error.Message;
+                    Console.WriteLine("  " + message);
+                    log("DBCC: " + message);
+                    if (Regex.IsMatch(message, @"CHECKDB found\s+\d+ allocation errors and\s+\d+ consistency errors", RegexOptions.IgnoreCase))
+                    {
+                        summaryFound = true;
+                        cleanSummaryFound = Regex.IsMatch(message, @"CHECKDB found\s+0 allocation errors and\s+0 consistency errors", RegexOptions.IgnoreCase);
+                    }
                 }
             };
             c.InfoMessage += handler;
@@ -146,13 +161,37 @@ namespace SQL2000RecoveryAssistant
                         {
                             while (reader.Read())
                                 for (int i = 0; i < reader.FieldCount; i++)
-                                    if (!reader.IsDBNull(i)) Console.WriteLine("  " + Convert.ToString(reader.GetValue(i)));
+                                    if (!reader.IsDBNull(i))
+                                    {
+                                        string value = Convert.ToString(reader.GetValue(i));
+                                        Console.WriteLine("  " + value);
+                                        if (Regex.IsMatch(value, @"CHECKDB found\s+\d+ allocation errors and\s+\d+ consistency errors", RegexOptions.IgnoreCase))
+                                        {
+                                            summaryFound = true;
+                                            cleanSummaryFound = Regex.IsMatch(value, @"CHECKDB found\s+0 allocation errors and\s+0 consistency errors", RegexOptions.IgnoreCase);
+                                        }
+                                    }
                         }
                         while (reader.NextResult());
                     }
                 }
             }
             finally { c.InfoMessage -= handler; }
+
+            if (!summaryFound)
+            {
+                Console.WriteLine("  CHECKDB summary was not detected; verification is inconclusive.");
+                log("CHECKDB verification inconclusive: final summary not detected.");
+                return false;
+            }
+            if (!cleanSummaryFound)
+            {
+                Console.WriteLine("  CHECKDB reported remaining allocation or consistency errors.");
+                log("CHECKDB verification failed: non-zero errors remain.");
+                return false;
+            }
+            log("CHECKDB reported zero allocation and zero consistency errors.");
+            return true;
         }
 
         private static DataTable Query(SqlConnection c, string sql)
