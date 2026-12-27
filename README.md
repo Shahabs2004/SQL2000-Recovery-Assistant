@@ -19,7 +19,10 @@ A safe-first operator console for legacy SQL Server 2000 database diagnostics, m
 - SQL Server 2000-compatible catalogs and syntax; .NET Framework 2.0 target retained.
 - Backup-media verification using RESTORE VERIFYONLY (does not replace a test restore).
 - Explicit, guarded orphaned-user remapping to an already-existing SQL login; no login creation or password reset.
-- Database compatibility-level inventory from master..sysdatabases.\n- Recovery preflight: database state/access, MDF/NDF/LDF paths, SQL Server-host file visibility through xp_fileexist, drive free-space inventory through xp_fixeddrives, and allocated database size.\n- Read-only CHECKDB intelligence: message-level triage for I/O, allocation, consistency, index/key and metadata signatures, explicit summary detection, elapsed time and conservative next-step guidance.\n- Sequenced timestamped audit trail (`Audit_*.log`) alongside the detailed operation log; all existing logged actions, operator confirmations, DBCC messages, errors and verification outcomes are recorded.
+- Database compatibility-level inventory from master..sysdatabases.
+- Recovery preflight: database state/access, MDF/NDF/LDF paths, SQL Server-host file visibility through xp_fileexist, drive free-space inventory through xp_fixeddrives, and allocated database size.
+- Read-only CHECKDB intelligence: message-level triage for I/O, allocation, consistency, index/key and metadata signatures, explicit summary detection, elapsed time and conservative next-step guidance.
+- Sequenced timestamped audit trail (`Audit_*.log`) alongside the detailed operation log; all existing logged actions, operator confirmations, DBCC messages, errors and verification outcomes are recorded.
 
 ## Main menu
 
@@ -84,7 +87,13 @@ Before any destructive operation:
 - Use a maintenance window and verify backups.
 - After repair, validate application-level data and relationships and take a new full backup.
 
-Preflight file visibility and free-space checks run from the SQL Server host; they do not prove that files are readable, storage is healthy, or backups are restorable. Drive free space is reported as an observation, not treated as a universal repair-space guarantee.\n\nCHECKDB classification is heuristic and message-based. It groups output for operator review; it does not infer a safe repair mode, automatically rebuild indexes, or launch REPAIR_ALLOW_DATA_LOSS. I/O signals take priority: fix storage problems before database repair.\n\nThe sequenced audit trail is written beside the executable. Preserve both `Recovery_*.log` and `Audit_*.log` with the database file copies and ERRORLOG when escalating a recovery incident. These local logs may contain database names, paths and SQL error details; protect them as operational records.\n\nA successful CHECKDB does not prove application-level business data is correct. The tool intentionally leaves SINGLE_USER in place when verification is uncertain; an administrator must then investigate and decide how to proceed.
+Preflight file visibility and free-space checks run from the SQL Server host; they do not prove that files are readable, storage is healthy, or backups are restorable. Drive free space is reported as an observation, not treated as a universal repair-space guarantee.
+
+CHECKDB classification is heuristic and message-based. It groups output for operator review; it does not infer a safe repair mode, automatically rebuild indexes, or launch REPAIR_ALLOW_DATA_LOSS. I/O signals take priority: fix storage problems before database repair.
+
+The sequenced audit trail is written beside the executable. Preserve both `Recovery_*.log` and `Audit_*.log` with the database file copies and ERRORLOG when escalating a recovery incident. These local logs may contain database names, paths and SQL error details; protect them as operational records.
+
+A successful CHECKDB does not prove application-level business data is correct. The tool intentionally leaves SINGLE_USER in place when verification is uncertain; an administrator must then investigate and decide how to proceed.
 
 ## Build and run
 
