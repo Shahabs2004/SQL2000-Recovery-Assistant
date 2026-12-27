@@ -3,9 +3,7 @@ name: Build and Release
 on:
   push:
     branches:
-      - main
-    tags:
-      - "v*"
+      - "**"
   pull_request:
     branches:
       - main
@@ -66,10 +64,17 @@ jobs:
           retention-days: 30
 
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'push'
         uses: softprops/action-gh-release@v2
         with:
-          generate_release_notes: true
+          tag_name: auto-${{ github.run_id }}
+          target_commitish: ${{ github.sha }}
+          name: Automated build ${{ github.run_number }}
+          body: |
+            Automatically generated release for commit ${{ github.sha }}.
+
+            Branch: `${{ github.ref_name }}`
+          make_latest: false
           files: |
             bin/Release/SQL2000-Recovery-Assistant.exe
             SQL2000-Recovery-Assistant.zip
