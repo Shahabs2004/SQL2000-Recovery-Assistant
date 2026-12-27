@@ -10,6 +10,8 @@ namespace SQL2000RecoveryAssistant
     internal sealed class Program
     {
         private static string _logPath;
+        private static string _auditPath;
+        private static int _auditSequence;
 
         private static void Main(string[] args)
         {
@@ -17,6 +19,9 @@ namespace SQL2000RecoveryAssistant
             try { Console.WindowWidth = 100; Console.BufferWidth = 100; } catch { }
             _logPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,
                 "Recovery_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".log");
+            _auditPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,
+                "Audit_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".log");
+            _auditSequence = 0;
 
             WriteLog("SQL2000 Recovery Assistant started.");
             ShowIntro();
@@ -75,7 +80,8 @@ namespace SQL2000RecoveryAssistant
                     connection.Dispose();
                 }
                 Console.WriteLine();
-                Console.WriteLine("Log: " + _logPath);
+                Console.WriteLine("Operation log : " + _logPath);
+                Console.WriteLine("Audit trail   : " + _auditPath);
                 Console.WriteLine("Press ENTER to exit.");
                 Console.ReadLine();
             }
@@ -485,8 +491,17 @@ namespace SQL2000RecoveryAssistant
 
         private static void WriteLog(string message)
         {
-            string line = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " " + message;
+            string line = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") + " " + message;
             try { File.AppendAllText(_logPath, line + Environment.NewLine); }
+            catch { }
+            try
+            {
+                _auditSequence++;
+                string audit = _auditSequence.ToString("000000") + "|" +
+                    DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") + "|" +
+                    (message == null ? "" : message.Replace("\\r", " ").Replace("\\n", " "));
+                File.AppendAllText(_auditPath, audit + Environment.NewLine);
+            }
             catch { }
         }
 
