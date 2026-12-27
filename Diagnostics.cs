@@ -1,0 +1,210 @@
+using System;
+using System.Data;
+using System.Data.SqlClient;
+using System.IO;
+using System.Text;
+
+namespace SQL2000RecoveryAssistant
+{
+    // Read-only operational diagnostics. All queries use SQL Server 2000 catalogs.
+    internal sealed class Diagnostics
+    {
+        public static void RunMenu(SqlConnection c, string baseDirectory, Action<string> log)
+        {
+            while (true)
+            {
+                Console.WriteLine();
+                Ui.Section("DIAGNOSTICS & REPORTING");
+                Ui.MenuItem("1", "Server and database health overview");
+                Ui.MenuItem("2", "Inspect SQL Server ERRORLOG");
+                Ui.MenuItem("3", "Report orphaned database users");
+                Ui.MenuItem("4", "Generate HTML health report");
+                Ui.MenuItem("0", "Return to main menu");
+                string choice = Ui.ReadChoice();
+                try
+                {
+                    if (choice == "0") return;
+                    if (choice == "1") ShowOverview(c, log);
+                    else if (choice == "2") ShowErrorLog(c, log);
+                    else if (choice == "3") ShowOrphanedUsers(c, log);
+                    else if (choice == "4") ExportHtmlReport(c, baseDirectory, log);
+                    else Ui.Warning("Invalid selection.");
+                }
+                catch (Exception ex)
+                {
+                    Ui.Error("Diagnostic failed: " + ex.Message);
+                    log("DIAGNOSTIC ERROR: " + ex.ToString());
+                }
+            }
+        }
+
+        private static DataTable GetInventory(SqlConnection c)
+        {
+            DataTable t = new DataTable();
+            string sql = "SELECT d.name, d.status, " +
+                "DATABASEPROPERTYEX(d.name,'Status') AS DbStatus, " +
+                "DATABASEPROPERTYEX(d.name,'UserAccess') AS UserAccess, " +
+                "COUNT(a.fileid) AS FileCount, SUM(a.size) * 8.0 / 1024 AS SizeMB " +
+                "FROM master..sysdatabases d LEFT JOIN master..sysaltfiles a ON d.dbid=a.dbid " +
+                "GROUP BY d.name, d.status ORDER BY d.name";
+            using (SqlCommand cmd = c.CreateCommand())
+            {
+                cmd.CommandText = sql; cmd.CommandTimeout = 0;
+                using (SqlDataAdapter a = new SqlDataAdapter(cmd)) a.Fill(t);
+            }
+            return t;
+        }
+
+        private static void ShowOverview(SqlConnection c, Action<string> log)
+        {
+            string server = Convert.ToString(Scalar(c, "SELECT @@SERVERNAME"));
+            string version = Convert.ToString(Scalar(c, "SELECT @@VERSION"));
+            Ui.Section("SERVER OVERVIEW");
+            Console.WriteLine("  Server       : " + server);
+            Console.WriteLine("  Current time : " + Convert.ToString(Scalar(c, "SELECT GETDATE()")));
+            Console.WriteLine("  Version      : " + FirstLine(version));
+            Console.WriteLine();
+            Ui.Section("DATABASE INVENTORY");
+            DataTable t = GetInventory(c);
+            Console.WriteLine("  {0,-28} {1,-12} {2,-12} {3,8} {4,12}", "DATABASE", "STATUS", "ACCESS", "FILES", "SIZE (MB)");
+            Console.WriteLine("  " + new String('-', 76));
+            for (int i = 0; i < t.Rows.Count; i++)
+            {
+                DataRow r = t.Rows[i];
+                ConsoleColor old = Console.ForegroundColor;
+                string status = Convert.ToString(r["DbStatus"]);
+                if (!String.Equals(status, "ONLINE", StringComparison.OrdinalIgnoreCase)) Console.ForegroundColor = ConsoleColor.Yellow;
+                Console.WriteLine("  {0,-28} {1,-12} {2,-12} {3,8} {4,12:N1}",
+                    Clip(Convert.ToString(r["name"]), 28), Clip(status, 12),
+                    Clip(Convert.ToString(r["UserAccess"]), 12),
+                    Convert.ToInt32(r["FileCount"]), r["SizeMB"] == DBNull.Value ? 0 : Convert.ToDouble(r["SizeMB"]));
+                Console.ForegroundColor = old;
+            }
+            Console.WriteLine();
+            Console.WriteLine("  Databases found: " + t.Rows.Count);
+            log("Server inventory viewed; database count=" + t.Rows.Count);
+        }
+
+        private static void ShowErrorLog(SqlConnection c, Action<string> log)
+        {
+            Ui.Section("SQL SERVER ERRORLOG");
+            Console.WriteLine("  Reading the active SQL Server ERRORLOG using xp_readerrorlog...");
+            DataTable t = new DataTable();
+            using (SqlCommand cmd = c.CreateCommand())
+            {
+                cmd.CommandText = "EXEC master..xp_readerrorlog";
+                cmd.CommandTimeout = 60;
+                using (SqlDataAdapter a = new SqlDataAdapter(cmd)) a.Fill(t);
+            }
+            int shown = 0;
+            for (int i = t.Rows.Count - 1; i >= 0 && shown < 100; i--)
+            {
+                string line = RowText(t.Rows[i]);
+                if (ContainsAny(line, new string[] { "error", "suspect", "823", "824", "825", "recovery", "I/O", "corrupt", "failed" }))
+                {
+                    Console.WriteLine("  " + line);
+                    shown++;
+                }
+            }
+            if (shown == 0) Console.WriteLine("  No matching warning/error terms found in the active log.");
+            Console.WriteLine("  Matching entries displayed: " + shown + " (maximum 100).");
+            log("ERRORLOG inspected; matching rows displayed=" + shown);
+        }
+
+        private static void ShowOrphanedUsers(SqlConnection c, Action<string> log)
+        {
+            string db = Ui.ReadRequired("Database name to inspect");
+            Ui.Section("ORPHANED USER REPORT");
+            Console.WriteLine("  Running the SQL Server 2000 read-only Report mode.");
+            SqlCommand cmd = c.CreateCommand();
+            cmd.CommandText = "USE " + Q(db) + "; EXEC sp_change_users_login 'Report'";
+            cmd.CommandTimeout = 0;
+            int count = 0;
+            using (SqlDataReader reader = cmd.ExecuteReader())
+            {
+                do
+                {
+                    while (reader.Read())
+                    {
+                        StringBuilder b = new StringBuilder();
+                        for (int i = 0; i < reader.FieldCount; i++)
+                        {
+                            if (i > 0) b.Append(" | ");
+                            if (!reader.IsDBNull(i)) b.Append(Convert.ToString(reader.GetValue(i)));
+                        }
+                        Console.WriteLine("  " + b.ToString());
+                        count++;
+                    }
+                } while (reader.NextResult());
+            }
+            if (count == 0) Console.WriteLine("  No orphaned users were returned (or the server returned no rows).");
+            Console.WriteLine("  This report does not change users or passwords.");
+            log("Orphaned user report completed for " + db + "; rows=" + count);
+        }
+
+        private static void ExportHtmlReport(SqlConnection c, string baseDirectory, Action<string> log)
+        {
+            DataTable t = GetInventory(c);
+            string server = Convert.ToString(Scalar(c, "SELECT @@SERVERNAME"));
+            string version = Convert.ToString(Scalar(c, "SELECT @@VERSION"));
+            StringBuilder h = new StringBuilder();
+            h.AppendLine("<!DOCTYPE html><html><head><meta charset='utf-8'><title>SQL2000 Health Report</title>");
+            h.AppendLine("<style>body{font:14px Segoe UI,Arial;background:#f3f5f8;color:#202938;margin:32px}main{max-width:1100px;margin:auto;background:#fff;padding:28px;border:1px solid #dce2ea;border-radius:10px}h1{margin-top:0;color:#17365d}table{border-collapse:collapse;width:100%;margin-top:18px}th,td{padding:10px;border-bottom:1px solid #e5e9ef;text-align:left}th{background:#edf2f8}.warn{color:#9b4b00;font-weight:bold}.meta{color:#526174}</style></head><body><main>");
+            h.AppendLine("<h1>SQL Server Health Report</h1>");
+            h.AppendLine("<p class='meta'>Generated " + Html(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")) + "</p>");
+            h.AppendLine("<p><b>Server:</b> " + Html(server) + "</p><p><b>Version:</b> " + Html(FirstLine(version)) + "</p>");
+            h.AppendLine("<h2>Database inventory</h2><table><tr><th>Database</th><th>Status</th><th>Access</th><th>Files</th><th>Size (MB)</th><th>Status bits</th></tr>");
+            for (int i = 0; i < t.Rows.Count; i++)
+            {
+                DataRow r = t.Rows[i];
+                string status = Convert.ToString(r["DbStatus"]);
+                h.Append("<tr><td>" + Html(Convert.ToString(r["name"])) + "</td><td class='" +
+                    (String.Equals(status, "ONLINE", StringComparison.OrdinalIgnoreCase) ? "" : "warn") + "'>" +
+                    Html(status) + "</td><td>" + Html(Convert.ToString(r["UserAccess"])) + "</td><td>" +
+                    Html(Convert.ToString(r["FileCount"])) + "</td><td>" +
+                    (r["SizeMB"] == DBNull.Value ? "0" : Convert.ToDouble(r["SizeMB"]).ToString("N1")) +
+                    "</td><td>" + Html(Convert.ToString(r["status"])) + "</td></tr>");
+            }
+            h.AppendLine("</table><p class='meta'>This report is informational. It does not run CHECKDB and does not certify database integrity.</p></main></body></html>");
+            string path = Path.Combine(baseDirectory, "SQL2000-Health-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".html");
+            using (StreamWriter w = new StreamWriter(path, false, new UTF8Encoding(false))) w.Write(h.ToString());
+            Ui.Success("HTML report saved: " + path);
+            log("HTML health report exported to " + path);
+        }
+
+        private static object Scalar(SqlConnection c, string sql)
+        {
+            using (SqlCommand cmd = c.CreateCommand()) { cmd.CommandText = sql; cmd.CommandTimeout = 0; return cmd.ExecuteScalar(); }
+        }
+        private static string RowText(DataRow r)
+        {
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < r.Table.Columns.Count; i++)
+            {
+                if (i > 0) b.Append(" | ");
+                if (!r.IsNull(i)) b.Append(Convert.ToString(r[i]));
+            }
+            return b.ToString();
+        }
+        private static bool ContainsAny(string value, string[] terms)
+        {
+            for (int i = 0; i < terms.Length; i++)
+                if (value.IndexOf(terms[i], StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            return false;
+        }
+        private static string FirstLine(string value)
+        {
+            if (value == null) return "";
+            int i = value.IndexOfAny(new char[] { '\r', '\n' });
+            return i < 0 ? value : value.Substring(0, i);
+        }
+        private static string Clip(string value, int length)
+        { return value.Length <= length ? value : value.Substring(0, length - 3) + "..."; }
+        private static string Html(string value)
+        {
+            if (value == null) return "";
+            return value.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;").Replace("'", "&#39;");
+        }
+        private static string Q(string value) { return "[" + value.Replace("]", "]]") + "]"; }
+    }
+}
