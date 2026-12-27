@@ -3,6 +3,7 @@ using System.Data;
 using System.Data.SqlClient;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace SQL2000RecoveryAssistant
 {
@@ -83,32 +84,12 @@ namespace SQL2000RecoveryAssistant
 
         private static void ShowIntro()
         {
-            Console.Clear();
-            Console.ForegroundColor = ConsoleColor.Cyan;
-            Console.WriteLine("  +----------------------------------------------------------+");
-            Console.WriteLine("  |                                                          |");
-            Console.WriteLine("  |   _____  ____  _      ____  ____  ____  ____  ____       |");
-            Console.WriteLine("  |  / ____|/ __ \\| |    / __ \\/ __ \\/ __ \\/ __ \\/ __ \\      |");
-            Console.WriteLine("  | | (___ | |  | | |   | |  | | |  | | |  | |  | |  | |     |");
-            Console.WriteLine("  |  \\___ \\| |  | | |   | |  | | |  | | |  | |  | |  | |     |");
-            Console.WriteLine("  |  ____) | |__| | |___| |__| | |__| | |__| |__| |__| |     |");
-            Console.WriteLine("  | |_____/ \\____/|______\\____/ \\____/ \\____/\\____/      |");
-            Console.WriteLine("  |                                                          |");
-            Console.WriteLine("  |             SQL SERVER 2000 RECOVERY ASSISTANT           |");
-            Console.WriteLine("  |                                                          |");
-            Console.WriteLine("  +----------------------------------------------------------+");
-            Console.ResetColor();
-            Console.ForegroundColor = ConsoleColor.Gray;
-            Console.WriteLine("       Legacy database diagnostics and recovery toolkit");
-            Console.WriteLine("                    Safe-first edition");
+            Ui.Header("VERSION 2.1 | OPERATIONS CONSOLE", "SQL Server 2000 diagnostics, maintenance and recovery");
+            Console.WriteLine("  Connected operation mode: SQL authentication");
+            Console.WriteLine("  Safety model             : read-only first; explicit confirmation for destructive actions");
+            Console.WriteLine("  Runtime                  : .NET Framework 2.0");
             Console.WriteLine();
-            Console.ForegroundColor = ConsoleColor.Yellow;
-            Console.WriteLine("                    Program by Shahab Sadeghi");
-            Console.ResetColor();
-            Console.WriteLine();
-            Console.WriteLine("  ------------------------------------------------------------");
-            Console.WriteLine("  Protect your original database files before any repair.");
-            Console.WriteLine("  ------------------------------------------------------------");
+            Ui.Warning("Before repair: preserve offline copies of every database file.");
             Console.WriteLine();
         }
 
@@ -116,61 +97,93 @@ namespace SQL2000RecoveryAssistant
         {
             while (true)
             {
-                Console.WriteLine();
-                Console.WriteLine("1. Refresh database status");
-                Console.WriteLine("2. Full backup (database must be ONLINE)");
-                Console.WriteLine("3. Run DBCC CHECKDB (read-only)");
-                Console.WriteLine("4. Repair with REPAIR_ALLOW_DATA_LOSS (destructive)");
-                Console.WriteLine("5. Export SQL Server 2000 maintenance script library");
-                Console.WriteLine("6. Interactive database fixes / maintenance");
-                Console.WriteLine("7. SUSPECT database recovery / automated repair");
-                Console.WriteLine("0. Exit");
-                Console.Write("Select: ");
-                string choice = Console.ReadLine();
+                Ui.Header("MAIN MENU", "Server: " + Convert.ToString(ExecuteScalar(connection, "SELECT @@SERVERNAME")) +
+                    "    |    Database: " + info.Name + "    |    State: " + info.DatabaseStatus);
+                Ui.Section("DATABASE OPERATIONS");
+                Ui.MenuItem("1", "Refresh database status and file inventory");
+                Ui.MenuItem("2", "Create full database backup");
+                Ui.MenuItem("3", "Run read-only DBCC CHECKDB");
+                Ui.MenuItem("4", "Run last-resort REPAIR_ALLOW_DATA_LOSS");
+                Ui.Section("TOOLS");
+                Ui.MenuItem("5", "Export SQL Server 2000 maintenance scripts");
+                Ui.MenuItem("6", "Interactive database maintenance");
+                Ui.MenuItem("7", "SUSPECT database diagnosis and guided recovery");
+                Ui.MenuItem("8", "Diagnostics, ERRORLOG and health reports");
+                Ui.MenuItem("0", "Exit");
+                string choice = Ui.ReadChoice();
 
                 if (choice == "0") return;
-                if (choice == "1")
+                try
                 {
-                    info = GetDatabaseInfo(connection, info.Name);
-                    DisplayDatabase(info);
+                    if (choice == "1")
+                    {
+                        info = GetDatabaseInfo(connection, info.Name);
+                        DisplayDatabase(info);
+                        Pause();
+                    }
+                    else if (choice == "2")
+                    {
+                        info = GetDatabaseInfo(connection, info.Name);
+                        if (IsOnline(info)) BackupDatabase(connection, info);
+                        Pause();
+                    }
+                    else if (choice == "3")
+                    {
+                        info = GetDatabaseInfo(connection, info.Name);
+                        if (IsOnline(info)) RunCheckDb(connection, info.Name, false);
+                        Pause();
+                    }
+                    else if (choice == "4")
+                    {
+                        info = GetDatabaseInfo(connection, info.Name);
+                        if (IsOnline(info)) DestructiveRepair(connection, info);
+                        Pause();
+                    }
+                    else if (choice == "5")
+                    {
+                        string folder = MaintenanceScripts.ExportAll(AppDomain.CurrentDomain.BaseDirectory);
+                        WriteLog("Exported maintenance script library to " + folder);
+                        Ui.Success("Maintenance scripts exported to: " + folder);
+                        Console.WriteLine("Review each .sql file before execution. Destructive scripts default to preview/commented mode.");
+                        Pause();
+                    }
+                    else if (choice == "6")
+                    {
+                        MaintenanceActions.RunMenu(connection, info.Name, delegate(string message) { WriteLog(message); });
+                        info = GetDatabaseInfo(connection, info.Name);
+                        DisplayDatabase(info);
+                    }
+                    else if (choice == "7")
+                    {
+                        SuspectRecovery.RunMenu(connection, info.Name, delegate(string message) { WriteLog(message); });
+                        info = GetDatabaseInfo(connection, info.Name);
+                        DisplayDatabase(info);
+                    }
+                    else if (choice == "8")
+                    {
+                        Diagnostics.RunMenu(connection, AppDomain.CurrentDomain.BaseDirectory,
+                            delegate(string message) { WriteLog(message); });
+                    }
+                    else
+                    {
+                        Ui.Warning("Invalid selection.");
+                        Pause();
+                    }
                 }
-                else if (choice == "2")
+                catch (Exception ex)
                 {
-                    info = GetDatabaseInfo(connection, info.Name);
-                    if (IsOnline(info)) BackupDatabase(connection, info);
+                    WriteLog("MENU OPERATION ERROR: " + ex.ToString());
+                    Ui.Error(ex.Message);
+                    Pause();
                 }
-                else if (choice == "3")
-                {
-                    info = GetDatabaseInfo(connection, info.Name);
-                    if (IsOnline(info)) RunCheckDb(connection, info.Name, false);
-                }
-                else if (choice == "4")
-                {
-                    info = GetDatabaseInfo(connection, info.Name);
-                    if (IsOnline(info)) DestructiveRepair(connection, info);
-                }
-                else if (choice == "5")
-                {
-                    string folder = MaintenanceScripts.ExportAll(AppDomain.CurrentDomain.BaseDirectory);
-                    WriteLog("Exported maintenance script library to " + folder);
-                    Console.WriteLine("Maintenance scripts exported to:");
-                    Console.WriteLine(folder);
-                    Console.WriteLine("Review each .sql file before running it. Destructive scripts default to preview/commented mode.");
-                }
-                else if (choice == "6")
-                {
-                    MaintenanceActions.RunMenu(connection, info.Name, delegate(string message) { WriteLog(message); });
-                    info = GetDatabaseInfo(connection, info.Name);
-                    DisplayDatabase(info);
-                }
-                else if (choice == "7")
-                {
-                    SuspectRecovery.RunMenu(connection, info.Name, delegate(string message) { WriteLog(message); });
-                    info = GetDatabaseInfo(connection, info.Name);
-                    DisplayDatabase(info);
-                }
-                else Console.WriteLine("Invalid selection.");
             }
+        }
+
+        private static void Pause()
+        {
+            Console.WriteLine();
+            Console.Write("  Press ENTER to continue...");
+            Console.ReadLine();
         }
 
         private static DatabaseInfo GetDatabaseInfo(SqlConnection connection, string name)
@@ -219,15 +232,17 @@ namespace SQL2000RecoveryAssistant
 
         private static void DisplayDatabase(DatabaseInfo info)
         {
-            Console.WriteLine();
-            Console.WriteLine("Database: " + info.Name);
-            Console.WriteLine("sysdatabases status bitmask: " + info.Status);
-            Console.WriteLine("Status: " + info.DatabaseStatus);
-            Console.WriteLine("User access: " + info.UserAccess);
-            Console.WriteLine("SUSPECT flag: " + (info.IsSuspect ? "YES" : "NO"));
-            Console.WriteLine("Database files:");
-            foreach (DataRow row in info.Files.Rows)
-                Console.WriteLine("    " + row["FileType"] + " | " + row["LogicalName"] + " | " + row["PhysicalPath"]);
+            Ui.Section("DATABASE STATUS");
+            Console.WriteLine("  Database       : " + info.Name);
+            Console.WriteLine("  Engine status  : " + info.DatabaseStatus);
+            Console.WriteLine("  User access    : " + info.UserAccess);
+            Console.WriteLine("  Status bitmask : " + info.Status + (info.IsSuspect ? "  [SUSPECT FLAG SET]" : ""));
+            Console.WriteLine("  Files:");
+            for (int i = 0; i < info.Files.Rows.Count; i++)
+            {
+                DataRow row = info.Files.Rows[i];
+                Console.WriteLine("    {0,-12} {1,-22} {2}", row["FileType"], row["LogicalName"], row["PhysicalPath"]);
+            }
             WriteLog("Inspected " + info.Name + "; status=" + info.DatabaseStatus +
                 "; access=" + info.UserAccess + "; status bitmask=" + info.Status);
         }
@@ -271,19 +286,23 @@ namespace SQL2000RecoveryAssistant
             Console.WriteLine("Backup command completed. Verify the file on the SQL Server host.");
         }
 
-        private static void RunCheckDb(SqlConnection connection, string database, bool repair)
+        private static bool RunCheckDb(SqlConnection connection, string database, bool repair)
         {
             string sql = repair
                 ? "DBCC CHECKDB (" + QuoteIdentifier(database) + ", REPAIR_ALLOW_DATA_LOSS) WITH ALL_ERRORMSGS"
                 : "DBCC CHECKDB (" + QuoteIdentifier(database) + ") WITH ALL_ERRORMSGS";
+            bool summaryFound = false;
+            bool cleanSummary = false;
             WriteLog("Starting " + sql);
 
             SqlInfoMessageEventHandler handler = delegate(object sender, SqlInfoMessageEventArgs e)
             {
                 foreach (SqlError error in e.Errors)
                 {
-                    Console.WriteLine("DBCC: " + error.Message);
-                    WriteLog("DBCC: " + error.Message);
+                    string message = error.Message == null ? "" : error.Message;
+                    Console.WriteLine("  " + message);
+                    WriteLog("DBCC: " + message);
+                    CaptureCheckDbSummary(message, ref summaryFound, ref cleanSummary);
                 }
             };
             connection.InfoMessage += handler;
@@ -307,8 +326,9 @@ namespace SQL2000RecoveryAssistant
                                 }
                                 if (line.Length > 0)
                                 {
-                                    Console.WriteLine(line.ToString());
+                                    Console.WriteLine("  " + line.ToString());
                                     WriteLog("DBCC row: " + line.ToString());
+                                    CaptureCheckDbSummary(line.ToString(), ref summaryFound, ref cleanSummary);
                                 }
                             }
                         } while (reader.NextResult());
@@ -316,49 +336,85 @@ namespace SQL2000RecoveryAssistant
                 }
             }
             finally { connection.InfoMessage -= handler; }
-            WriteLog("DBCC command finished for " + database);
+
+            if (!summaryFound)
+            {
+                Ui.Warning("CHECKDB summary not detected. Result is inconclusive.");
+                WriteLog("CHECKDB summary not detected for " + database);
+                return false;
+            }
+            if (!cleanSummary)
+            {
+                Ui.Warning("CHECKDB reported non-zero allocation or consistency errors.");
+                WriteLog("CHECKDB reported errors for " + database);
+                return false;
+            }
+            Ui.Success("CHECKDB reports zero allocation and zero consistency errors.");
+            WriteLog("CHECKDB clean summary confirmed for " + database);
+            return true;
+        }
+
+        private static void CaptureCheckDbSummary(string message, ref bool found, ref bool clean)
+        {
+            if (Regex.IsMatch(message, @"CHECKDB found\s+\d+ allocation errors and\s+\d+ consistency errors",
+                RegexOptions.IgnoreCase))
+            {
+                found = true;
+                clean = Regex.IsMatch(message,
+                    @"CHECKDB found\s+0 allocation errors and\s+0 consistency errors",
+                    RegexOptions.IgnoreCase);
+            }
         }
 
         private static void DestructiveRepair(SqlConnection connection, DatabaseInfo info)
         {
-            Console.ForegroundColor = ConsoleColor.Red;
-            Console.WriteLine("WARNING: REPAIR_ALLOW_DATA_LOSS can delete damaged data.");
-            Console.ResetColor();
-            Console.Write("Type exactly REPAIR " + info.Name + " to continue: ");
+            Ui.Error("LAST-RESORT OPERATION: REPAIR_ALLOW_DATA_LOSS can permanently delete damaged data.");
+            Console.Write("  Type exactly REPAIR " + info.Name + " to continue: ");
             if (Console.ReadLine() != "REPAIR " + info.Name)
             {
-                Console.WriteLine("Cancelled.");
+                Ui.Warning("Cancelled.");
                 WriteLog("Destructive repair cancelled.");
                 return;
             }
-            Console.Write("Have you created and verified a full backup? Type YES: ");
+            Console.Write("  Have you created and verified a full backup? Type YES: ");
             if (Console.ReadLine() != "YES")
             {
-                Console.WriteLine("Cancelled. Create and verify a backup first.");
+                Ui.Warning("Cancelled. Create and verify a backup first.");
                 return;
             }
 
             WriteLog("Operator confirmed REPAIR_ALLOW_DATA_LOSS for " + info.Name);
             ExecuteNonQuery(connection, "EXEC sp_dboption N'" + info.Name.Replace("'", "''") +
                 "', N'single user', N'true'", 0);
-            try { RunCheckDb(connection, info.Name, true); }
-            finally
+            try
             {
-                try
+                Ui.Section("REPAIR");
+                RunCheckDb(connection, info.Name, true);
+                Ui.Section("READ-ONLY VERIFICATION");
+                bool verified = RunCheckDb(connection, info.Name, false);
+                DatabaseInfo afterRepair = GetDatabaseInfo(connection, info.Name);
+                if (verified && String.Equals(afterRepair.DatabaseStatus, "ONLINE", StringComparison.OrdinalIgnoreCase))
                 {
                     ExecuteNonQuery(connection, "EXEC sp_dboption N'" + info.Name.Replace("'", "''") +
                         "', N'single user', N'false'", 0);
-                    WriteLog("Attempted to restore MULTI_USER.");
+                    Ui.Success("Verification passed. MULTI_USER restored.");
+                    WriteLog("CHECKDB verified clean; MULTI_USER restored for " + info.Name);
                 }
-                catch (Exception ex)
+                else
                 {
-                    WriteLog("WARNING: Could not restore MULTI_USER: " + ex.Message);
-                    Console.WriteLine("WARNING: Could not restore MULTI_USER: " + ex.Message);
+                    Ui.Error("Verification is not clean or status is not ONLINE. SINGLE_USER is being retained.");
+                    WriteLog("MULTI_USER not restored; verification=" + verified +
+                        "; status=" + afterRepair.DatabaseStatus);
                 }
+                DisplayDatabase(GetDatabaseInfo(connection, info.Name));
+                Console.WriteLine("  Validate application data and take a new full backup before production use.");
             }
-            DatabaseInfo after = GetDatabaseInfo(connection, info.Name);
-            DisplayDatabase(after);
-            Console.WriteLine("Run CHECKDB again and validate application data before production use.");
+            catch (Exception ex)
+            {
+                Ui.Error("Repair/verification failed. Database may remain SINGLE_USER: " + ex.Message);
+                WriteLog("Repair sequence failed; SINGLE_USER may remain: " + ex.ToString());
+                throw;
+            }
         }
 
         private static object ExecuteScalar(SqlConnection connection, string sql)

@@ -1,6 +1,7 @@
 using System;
 using System.Data;
 using System.Data.SqlClient;
+using System.Text.RegularExpressions;
 
 namespace SQL2000RecoveryAssistant
 {
@@ -10,18 +11,14 @@ namespace SQL2000RecoveryAssistant
         {
             while (true)
             {
-                Console.WriteLine();
-                Console.ForegroundColor = ConsoleColor.Cyan;
-                Console.WriteLine("  DATABASE MAINTENANCE");
-                Console.ResetColor();
-                Console.WriteLine("  [1] Find and drop replication conflict tables");
-                Console.WriteLine("  [2] Remove replication configuration");
-                Console.WriteLine("  [3] Run CHECKDB with REPAIR_REBUILD");
-                Console.WriteLine("  [4] Remove SQL Agent jobs from an old server");
-                Console.WriteLine("  [5] Rename registered SQL Server name");
-                Console.WriteLine("  [0] Return to main menu");
-                Console.Write("\n  Select an option: ");
-                string choice = Console.ReadLine();
+                Ui.Header("DATABASE MAINTENANCE", "Target database: " + database);
+                Ui.MenuItem("1", "Find and drop replication conflict tables");
+                Ui.MenuItem("2", "Remove replication configuration");
+                Ui.MenuItem("3", "Run CHECKDB with REPAIR_REBUILD");
+                Ui.MenuItem("4", "Remove SQL Agent jobs from an old server");
+                Ui.MenuItem("5", "Rename registered SQL Server name");
+                Ui.MenuItem("0", "Return to main menu");
+                string choice = Ui.ReadChoice();
                 if (choice == "0") return;
                 try
                 {
@@ -30,14 +27,17 @@ namespace SQL2000RecoveryAssistant
                     else if (choice == "3") RepairRebuild(connection, database, log);
                     else if (choice == "4") RemoveOldAgentJobs(connection, log);
                     else if (choice == "5") RenameServer(connection, log);
-                    else Console.WriteLine("  Invalid selection.");
+                    else Ui.Warning("Invalid selection.");
+                    Console.WriteLine();
+                    Console.Write("  Press ENTER to continue...");
+                    Console.ReadLine();
                 }
                 catch (Exception ex)
                 {
-                    Console.ForegroundColor = ConsoleColor.Red;
-                    Console.WriteLine("  Operation failed: " + ex.Message);
-                    Console.ResetColor();
+                    Ui.Error("Operation failed: " + ex.Message);
                     log("MAINTENANCE ERROR: " + ex.ToString());
+                    Console.Write("  Press ENTER to continue...");
+                    Console.ReadLine();
                 }
             }
         }
@@ -73,13 +73,30 @@ namespace SQL2000RecoveryAssistant
             Console.WriteLine("Take a verified backup first. This requires exclusive database access.");
             if (!Confirm("REPAIR REBUILD")) return;
             Execute(c, "EXEC sp_dboption N'" + Lit(db) + "', N'single user', N'true'");
-            try { RunDbcc(c, "DBCC CHECKDB (" + Q(db) + ", REPAIR_REBUILD) WITH ALL_ERRORMSGS", log); }
-            finally
+            try
             {
-                try { Execute(c, "EXEC sp_dboption N'" + Lit(db) + "', N'single user', N'false'"); }
-                catch (Exception ex) { log("Could not restore MULTI_USER: " + ex.Message); }
+                Ui.Section("REPAIR_REBUILD");
+                RunDbcc(c, "DBCC CHECKDB (" + Q(db) + ", REPAIR_REBUILD) WITH ALL_ERRORMSGS", log);
+                Ui.Section("READ-ONLY VERIFICATION");
+                bool verified = RunDbcc(c, "DBCC CHECKDB (" + Q(db) + ") WITH ALL_ERRORMSGS", log);
+                object status = Scalar(c, "SELECT DATABASEPROPERTYEX(N'" + Lit(db) + "','Status')");
+                if (verified && String.Equals(Convert.ToString(status), "ONLINE", StringComparison.OrdinalIgnoreCase))
+                {
+                    Execute(c, "EXEC sp_dboption N'" + Lit(db) + "', N'single user', N'false'");
+                    Ui.Success("CHECKDB is clean; MULTI_USER restored.");
+                    log("REPAIR_REBUILD verified clean; MULTI_USER restored for " + db);
+                }
+                else
+                {
+                    Ui.Error("Verification is not clean or database is not ONLINE. SINGLE_USER retained.");
+                    log("REPAIR_REBUILD verification failed/inconclusive; status=" + Convert.ToString(status));
+                }
             }
-            log("Completed REPAIR_REBUILD attempt for " + db);
+            catch
+            {
+                Console.WriteLine("  Operation failed. SINGLE_USER may remain set; inspect the log before retrying.");
+                throw;
+            }
         }
 
         private static void RemoveOldAgentJobs(SqlConnection c, Action<string> log)
@@ -114,11 +131,19 @@ namespace SQL2000RecoveryAssistant
             Console.WriteLine("Name updated. Restart SQL Server during a maintenance window.");
         }
 
-        private static void RunDbcc(SqlConnection c, string sql, Action<string> log)
+        private static bool RunDbcc(SqlConnection c, string sql, Action<string> log)
         {
+            bool summaryFound = false;
+            bool cleanSummary = false;
             SqlInfoMessageEventHandler handler = delegate(object sender, SqlInfoMessageEventArgs e)
             {
-                foreach (SqlError error in e.Errors) { Console.WriteLine("  " + error.Message); log("DBCC: " + error.Message); }
+                foreach (SqlError error in e.Errors)
+                {
+                    string message = error.Message == null ? "" : error.Message;
+                    Console.WriteLine("  " + message);
+                    log("DBCC: " + message);
+                    CaptureSummary(message, ref summaryFound, ref cleanSummary);
+                }
             };
             c.InfoMessage += handler;
             try
@@ -127,12 +152,36 @@ namespace SQL2000RecoveryAssistant
                 {
                     cmd.CommandText = sql; cmd.CommandTimeout = 0;
                     using (SqlDataReader reader = cmd.ExecuteReader())
-                        do { while (reader.Read()) for (int i = 0; i < reader.FieldCount; i++)
-                            if (!reader.IsDBNull(i)) Console.WriteLine("  " + Convert.ToString(reader.GetValue(i))); }
+                    {
+                        do
+                        {
+                            while (reader.Read())
+                                for (int i = 0; i < reader.FieldCount; i++)
+                                    if (!reader.IsDBNull(i))
+                                    {
+                                        string value = Convert.ToString(reader.GetValue(i));
+                                        Console.WriteLine("  " + value);
+                                        CaptureSummary(value, ref summaryFound, ref cleanSummary);
+                                    }
+                        }
                         while (reader.NextResult());
+                    }
                 }
             }
             finally { c.InfoMessage -= handler; }
+            if (!summaryFound) { Ui.Warning("CHECKDB summary not detected; result is inconclusive."); return false; }
+            if (!cleanSummary) { Ui.Warning("CHECKDB reports remaining errors."); return false; }
+            Ui.Success("CHECKDB reports zero allocation and consistency errors.");
+            return true;
+        }
+
+        private static void CaptureSummary(string message, ref bool found, ref bool clean)
+        {
+            if (Regex.IsMatch(message, @"CHECKDB found\s+\d+ allocation errors and\s+\d+ consistency errors", RegexOptions.IgnoreCase))
+            {
+                found = true;
+                clean = Regex.IsMatch(message, @"CHECKDB found\s+0 allocation errors and\s+0 consistency errors", RegexOptions.IgnoreCase);
+            }
         }
 
         private static DataTable Query(SqlConnection c, string sql)
