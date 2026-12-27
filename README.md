@@ -1,88 +1,80 @@
 # SQL2000 Recovery Assistant
 
-**Program by Shahab Sadeghi**
+**Version 2.0.0** · C# 2.0 · .NET Framework 2.0 · SQL Server 2000
 
-A C# console utility targeting **.NET Framework 2.0**, intended for SQL Server 2000 and Windows Server 2003.
+A legacy SQL Server diagnostic and maintenance console utility, designed for SQL Server 2000 environments and compatible with older Windows Server deployments.
 
-## Current status: 0.1.0 - diagnostic foundation
+## Version 2 highlights
 
-This first version can:
-- Connect using SQL Authentication (password input is masked and not logged).
-- Display SQL Server version information.
-- Inspect database status, access mode, and MDF/NDF/LDF paths.
-- Detect the SQL Server 2000 SUSPECT status bit.
-- For ONLINE databases, create a full backup, run read-only DBCC CHECKDB, and offer REPAIR_ALLOW_DATA_LOSS after explicit confirmations.
-- Write a timestamped text log.
+- Guided SUSPECT database diagnosis and a separately confirmed REPAIR_ALLOW_DATA_LOSS workflow.
+- Post-repair CHECKDB verification now fails closed: MULTI_USER is restored only when CHECKDB explicitly reports zero allocation and zero consistency errors and the database reports ONLINE.
+- Legacy SQL Server 2000 catalog queries (master..sysdatabases, master..sysaltfiles) rather than modern catalog views.
+- Interactive maintenance menu for replication cleanup, conflict-table handling, CHECKDB REPAIR_REBUILD, SQL Agent job cleanup and registered server-name maintenance.
+- Timestamped operation logs, masked SQL password input and a console-oriented operator interface.
+- Versioned executable metadata and repeatable Windows CI build/release packaging.
 
-## Interactive repair actions
+## Main menu
 
-The main menu now includes **6. Interactive database fixes / maintenance**. This invokes
-the SQL actions against the database selected at startup (except SQL Agent and server-name
-operations, which act at the instance level). Available actions include conflict-table
-removal, replication removal, CHECKDB REPAIR_REBUILD, bulk column alteration, VARCHAR
-trimming, old SQL Agent job removal, the SATNA cleanup, and registered server renaming.
+1. Refresh database status and file inventory.
+2. Create a full database backup (requires ONLINE).
+3. Run read-only DBCC CHECKDB (requires ONLINE).
+4. Run REPAIR_ALLOW_DATA_LOSS after explicit confirmation (destructive).
+5. Export the SQL Server 2000 maintenance script library.
+6. Run interactive database maintenance actions.
+7. Open SUSPECT database diagnosis and guided recovery.
+0. Exit.
 
-Each destructive action asks for a specific confirmation phrase. Bulk operations show
-their targets before execution where practical. The application logs completed operations
-and errors. These are real database changes, not just generated scripts.
+## SUSPECT recovery: important limitations
 
-**Important:** Run against a verified backup or a disposable copy first. Some actions
-require exclusive access, a maintenance window, or a SQL Server service restart. The app
-does not directly delete rows from SQL Server system catalogs. The REPAIR_ALLOW_DATA_LOSS
-action remains separate because it can discard damaged data. A SUSPECT database may reject
-many maintenance commands until its recovery state is addressed.
+SQL Server 2000 does not provide the later EMERGENCY database state. This tool does not edit master..sysdatabases status bits, blindly clear SUSPECT, restart SQL Server, rename/delete database files, or run undocumented DBCC REBUILD_LOG.
 
-## Maintenance script library
+The guided repair path:
+1. Requires the operator to confirm that offline copies of every MDF/NDF/LDF file have been made while the SQL Server service is stopped.
+2. Requests SINGLE_USER access.
+3. Runs DBCC CHECKDB with REPAIR_ALLOW_DATA_LOSS.
+4. Runs a separate read-only CHECKDB.
+5. Restores MULTI_USER only when the verification summary is explicitly detected as zero allocation errors and zero consistency errors, and the database is ONLINE. Missing, unrecognized or non-zero verification output leaves the database in SINGLE_USER for manual investigation.
 
-Choose menu option **5** to export a set of SQL Server 2000 maintenance scripts into the
-`Maintenance-Scripts` folder beside the EXE. The pack includes:
+**This is a last-resort repair, not a universal SUSPECT recovery procedure.** A failed log redo, missing/corrupt log, storage failure or metadata corruption may require a different recovery path. It does not automatically rebuild a transaction log or create a backup of a SUSPECT database.
 
-- Preview-first removal of replication conflict tables.
-- Replication cleanup inspection and supported-procedure guidance.
-- CHECKDB, REPAIR_REBUILD and separately commented REPAIR_ALLOW_DATA_LOSS examples.
-- SQL Server registered-name change procedure.
-- A generator for changing a similarly named column across tables.
-- Preview-first trimming of VARCHAR columns.
-- Preview-first SQL Agent job cleanup for an old originating server.
-- The SATNA `behrtgsmsg` cleanup query, with preview/transaction safeguards.
+## Maintenance actions
 
-The application exports these scripts; it does **not** execute them automatically. Review
-each script, database name, and business impact before running it. Several operations are
-destructive and require a maintenance window and a verified backup.
+The interactive maintenance menu intentionally excludes:
+- Bulk conversion of matching columns to NVARCHAR(255).
+- Global trimming of VARCHAR columns.
+- SATNA deletion of invalid behrtgsmsg rows.
 
-The supplied snippets that directly DELETE rows from `sysobjects`, `msdb..sysjobs`, or
-`msdb..sysjobsteps` were intentionally not reproduced as executable cleanup. Direct DML
-against SQL Server system catalogs is unsupported. The library provides inspection and
-supported stored-procedure alternatives where appropriate.
+These actions were removed from the interactive maintenance menu and its associated script exports. Destructive maintenance should be tested on a disposable copy and performed only with a verified backup.
 
-The `sys.tables`, `sys.columns`, `sys.schemas`, and `ALTER DATABASE ... WITH ROLLBACK
-IMMEDIATE` examples in the original notes target newer SQL Server versions and are not
-used as SQL Server 2000 commands. The exported scripts use SQL Server 2000-era catalogs
-and syntax instead.
+## Safety checklist
 
-## SUSPECT recovery safety
+Before any destructive operation:
 
-This build deliberately does NOT automatically clear the SUSPECT flag, edit master..sysdatabases, restart SQL Server, rename/delete log files, or execute undocumented DBCC REBUILD_LOG.
+- Stop SQL Server and make offline copies of all MDF, NDF and LDF files to a separate storage location.
+- Preserve the SQL Server ERRORLOG and relevant Windows/System event logs.
+- Resolve disk, controller and I/O errors before database repair.
+- Use a maintenance window and ensure no other application or administrator is connected.
+- After repair, validate application-level data and relationships and take a new full backup.
 
-A SUSPECT database can result from failed log redo, missing/corrupt logs, damaged data pages, storage failure, or metadata corruption. The correct recovery path depends on the actual cause. sp_resetstatus only clears a status flag; it does not repair the underlying problem. REPAIR_ALLOW_DATA_LOSS is not a universal SUSPECT recovery method.
-
-The next stage will add ERRORLOG collection and classification, file availability checks, controlled offline copies, and separately confirmed legacy recovery procedures. Do not run destructive recovery on production files without verified offline copies.
+A successful CHECKDB does not prove application-level business data is correct.
 
 ## Build
 
-Open SQL2000-Recovery-Assistant.csproj in Visual Studio 2008 or build with the .NET Framework 2.0 compiler/toolchain.
+Open SQL2000-Recovery-Assistant.csproj in Visual Studio 2008 or build with an MSBuild/.NET Framework 2.0 reference-assembly toolchain.
 
-Output: bin\Release\SQL2000-Recovery-Assistant.exe
+Output: bin\\Release\\SQL2000-Recovery-Assistant.exe
+
+GitHub Actions builds the application on Windows and packages the EXE with this README.
 
 ## Run
 
-Run the EXE and enter the SQL Server host, SQL login, password, and database name. A backup path is interpreted by the SQL Server service machine, not necessarily the computer running this EXE. SQL login typically needs sysadmin privileges for full diagnostics, backup, and repair.
+Launch the EXE and enter the SQL Server host, SQL login, password and database name. Backup paths are interpreted by the SQL Server service machine, not necessarily the workstation running this utility. Full diagnostics, backup and repair generally require a sysadmin-level SQL login.
 
 ## Compatibility
 
-- C# 2.0 syntax
+- C# 2.0 language syntax
 - .NET Framework 2.0
 - System.Data.SqlClient
-- SQL Server 2000 system catalogs and commands
+- SQL Server 2000 system catalogs and command syntax
 
-This is an early development build. Test only on disposable database copies first.
+**Use at your own risk. Always test against a copy before touching production databases.**
