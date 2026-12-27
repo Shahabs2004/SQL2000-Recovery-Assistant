@@ -499,7 +499,7 @@ namespace SQL2000RecoveryAssistant
                 _auditSequence++;
                 string audit = _auditSequence.ToString("000000") + "|" +
                     DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") + "|" +
-                    (message == null ? "" : message.Replace("\\r", " ").Replace("\\n", " "));
+                    (message == null ? "" : message.Replace("\r", " ").Replace("\n", " "));
                 File.AppendAllText(_auditPath, audit + Environment.NewLine);
             }
             catch { }
