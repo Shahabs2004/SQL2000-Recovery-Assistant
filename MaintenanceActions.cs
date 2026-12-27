@@ -177,10 +177,10 @@ namespace SQL2000RecoveryAssistant
 
         private static void CaptureSummary(string message, ref bool found, ref bool clean)
         {
-            if (Regex.IsMatch(message, @"CHECKDB found\\s+\\d+ allocation errors and\\s+\\d+ consistency errors", RegexOptions.IgnoreCase))
+            if (Regex.IsMatch(message, @"CHECKDB found\s+\d+ allocation errors and\s+\d+ consistency errors", RegexOptions.IgnoreCase))
             {
                 found = true;
-                clean = Regex.IsMatch(message, @"CHECKDB found\\s+0 allocation errors and\\s+0 consistency errors", RegexOptions.IgnoreCase);
+                clean = Regex.IsMatch(message, @"CHECKDB found\s+0 allocation errors and\s+0 consistency errors", RegexOptions.IgnoreCase);
             }
         }
 
