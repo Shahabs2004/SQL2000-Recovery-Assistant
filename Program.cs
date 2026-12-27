@@ -83,32 +83,12 @@ namespace SQL2000RecoveryAssistant
 
         private static void ShowIntro()
         {
-            Console.Clear();
-            Console.ForegroundColor = ConsoleColor.Cyan;
-            Console.WriteLine("  +----------------------------------------------------------+");
-            Console.WriteLine("  |                                                          |");
-            Console.WriteLine("  |   _____  ____  _      ____  ____  ____  ____  ____       |");
-            Console.WriteLine("  |  / ____|/ __ \\| |    / __ \\/ __ \\/ __ \\/ __ \\/ __ \\      |");
-            Console.WriteLine("  | | (___ | |  | | |   | |  | | |  | | |  | |  | |  | |     |");
-            Console.WriteLine("  |  \\___ \\| |  | | |   | |  | | |  | | |  | |  | |  | |     |");
-            Console.WriteLine("  |  ____) | |__| | |___| |__| | |__| | |__| |__| |__| |     |");
-            Console.WriteLine("  | |_____/ \\____/|______\\____/ \\____/ \\____/\\____/      |");
-            Console.WriteLine("  |                                                          |");
-            Console.WriteLine("  |             SQL SERVER 2000 RECOVERY ASSISTANT           |");
-            Console.WriteLine("  |                                                          |");
-            Console.WriteLine("  +----------------------------------------------------------+");
-            Console.ResetColor();
-            Console.ForegroundColor = ConsoleColor.Gray;
-            Console.WriteLine("       Legacy database diagnostics and recovery toolkit");
-            Console.WriteLine("                    Safe-first edition");
+            Ui.Header("VERSION 2.1 | OPERATIONS CONSOLE", "SQL Server 2000 diagnostics, maintenance and recovery");
+            Console.WriteLine("  Connected operation mode: SQL authentication");
+            Console.WriteLine("  Safety model             : read-only first; explicit confirmation for destructive actions");
+            Console.WriteLine("  Runtime                  : .NET Framework 2.0");
             Console.WriteLine();
-            Console.ForegroundColor = ConsoleColor.Yellow;
-            Console.WriteLine("                    Program by Shahab Sadeghi");
-            Console.ResetColor();
-            Console.WriteLine();
-            Console.WriteLine("  ------------------------------------------------------------");
-            Console.WriteLine("  Protect your original database files before any repair.");
-            Console.WriteLine("  ------------------------------------------------------------");
+            Ui.Warning("Before repair: preserve offline copies of every database file.");
             Console.WriteLine();
         }
 
@@ -116,61 +96,93 @@ namespace SQL2000RecoveryAssistant
         {
             while (true)
             {
-                Console.WriteLine();
-                Console.WriteLine("1. Refresh database status");
-                Console.WriteLine("2. Full backup (database must be ONLINE)");
-                Console.WriteLine("3. Run DBCC CHECKDB (read-only)");
-                Console.WriteLine("4. Repair with REPAIR_ALLOW_DATA_LOSS (destructive)");
-                Console.WriteLine("5. Export SQL Server 2000 maintenance script library");
-                Console.WriteLine("6. Interactive database fixes / maintenance");
-                Console.WriteLine("7. SUSPECT database recovery / automated repair");
-                Console.WriteLine("0. Exit");
-                Console.Write("Select: ");
-                string choice = Console.ReadLine();
+                Ui.Header("MAIN MENU", "Server: " + Convert.ToString(ExecuteScalar(connection, "SELECT @@SERVERNAME")) +
+                    "    |    Database: " + info.Name + "    |    State: " + info.DatabaseStatus);
+                Ui.Section("DATABASE OPERATIONS");
+                Ui.MenuItem("1", "Refresh database status and file inventory");
+                Ui.MenuItem("2", "Create full database backup");
+                Ui.MenuItem("3", "Run read-only DBCC CHECKDB");
+                Ui.MenuItem("4", "Run last-resort REPAIR_ALLOW_DATA_LOSS");
+                Ui.Section("TOOLS");
+                Ui.MenuItem("5", "Export SQL Server 2000 maintenance scripts");
+                Ui.MenuItem("6", "Interactive database maintenance");
+                Ui.MenuItem("7", "SUSPECT database diagnosis and guided recovery");
+                Ui.MenuItem("8", "Diagnostics, ERRORLOG and health reports");
+                Ui.MenuItem("0", "Exit");
+                string choice = Ui.ReadChoice();
 
                 if (choice == "0") return;
-                if (choice == "1")
+                try
                 {
-                    info = GetDatabaseInfo(connection, info.Name);
-                    DisplayDatabase(info);
+                    if (choice == "1")
+                    {
+                        info = GetDatabaseInfo(connection, info.Name);
+                        DisplayDatabase(info);
+                        Pause();
+                    }
+                    else if (choice == "2")
+                    {
+                        info = GetDatabaseInfo(connection, info.Name);
+                        if (IsOnline(info)) BackupDatabase(connection, info);
+                        Pause();
+                    }
+                    else if (choice == "3")
+                    {
+                        info = GetDatabaseInfo(connection, info.Name);
+                        if (IsOnline(info)) RunCheckDb(connection, info.Name, false);
+                        Pause();
+                    }
+                    else if (choice == "4")
+                    {
+                        info = GetDatabaseInfo(connection, info.Name);
+                        if (IsOnline(info)) DestructiveRepair(connection, info);
+                        Pause();
+                    }
+                    else if (choice == "5")
+                    {
+                        string folder = MaintenanceScripts.ExportAll(AppDomain.CurrentDomain.BaseDirectory);
+                        WriteLog("Exported maintenance script library to " + folder);
+                        Ui.Success("Maintenance scripts exported to: " + folder);
+                        Console.WriteLine("Review each .sql file before execution. Destructive scripts default to preview/commented mode.");
+                        Pause();
+                    }
+                    else if (choice == "6")
+                    {
+                        MaintenanceActions.RunMenu(connection, info.Name, delegate(string message) { WriteLog(message); });
+                        info = GetDatabaseInfo(connection, info.Name);
+                        DisplayDatabase(info);
+                    }
+                    else if (choice == "7")
+                    {
+                        SuspectRecovery.RunMenu(connection, info.Name, delegate(string message) { WriteLog(message); });
+                        info = GetDatabaseInfo(connection, info.Name);
+                        DisplayDatabase(info);
+                    }
+                    else if (choice == "8")
+                    {
+                        Diagnostics.RunMenu(connection, AppDomain.CurrentDomain.BaseDirectory,
+                            delegate(string message) { WriteLog(message); });
+                    }
+                    else
+                    {
+                        Ui.Warning("Invalid selection.");
+                        Pause();
+                    }
                 }
-                else if (choice == "2")
+                catch (Exception ex)
                 {
-                    info = GetDatabaseInfo(connection, info.Name);
-                    if (IsOnline(info)) BackupDatabase(connection, info);
+                    WriteLog("MENU OPERATION ERROR: " + ex.ToString());
+                    Ui.Error(ex.Message);
+                    Pause();
                 }
-                else if (choice == "3")
-                {
-                    info = GetDatabaseInfo(connection, info.Name);
-                    if (IsOnline(info)) RunCheckDb(connection, info.Name, false);
-                }
-                else if (choice == "4")
-                {
-                    info = GetDatabaseInfo(connection, info.Name);
-                    if (IsOnline(info)) DestructiveRepair(connection, info);
-                }
-                else if (choice == "5")
-                {
-                    string folder = MaintenanceScripts.ExportAll(AppDomain.CurrentDomain.BaseDirectory);
-                    WriteLog("Exported maintenance script library to " + folder);
-                    Console.WriteLine("Maintenance scripts exported to:");
-                    Console.WriteLine(folder);
-                    Console.WriteLine("Review each .sql file before running it. Destructive scripts default to preview/commented mode.");
-                }
-                else if (choice == "6")
-                {
-                    MaintenanceActions.RunMenu(connection, info.Name, delegate(string message) { WriteLog(message); });
-                    info = GetDatabaseInfo(connection, info.Name);
-                    DisplayDatabase(info);
-                }
-                else if (choice == "7")
-                {
-                    SuspectRecovery.RunMenu(connection, info.Name, delegate(string message) { WriteLog(message); });
-                    info = GetDatabaseInfo(connection, info.Name);
-                    DisplayDatabase(info);
-                }
-                else Console.WriteLine("Invalid selection.");
             }
+        }
+
+        private static void Pause()
+        {
+            Console.WriteLine();
+            Console.Write("  Press ENTER to continue...");
+            Console.ReadLine();
         }
 
         private static DatabaseInfo GetDatabaseInfo(SqlConnection connection, string name)
@@ -219,15 +231,17 @@ namespace SQL2000RecoveryAssistant
 
         private static void DisplayDatabase(DatabaseInfo info)
         {
-            Console.WriteLine();
-            Console.WriteLine("Database: " + info.Name);
-            Console.WriteLine("sysdatabases status bitmask: " + info.Status);
-            Console.WriteLine("Status: " + info.DatabaseStatus);
-            Console.WriteLine("User access: " + info.UserAccess);
-            Console.WriteLine("SUSPECT flag: " + (info.IsSuspect ? "YES" : "NO"));
-            Console.WriteLine("Database files:");
-            foreach (DataRow row in info.Files.Rows)
-                Console.WriteLine("    " + row["FileType"] + " | " + row["LogicalName"] + " | " + row["PhysicalPath"]);
+            Ui.Section("DATABASE STATUS");
+            Console.WriteLine("  Database       : " + info.Name);
+            Console.WriteLine("  Engine status  : " + info.DatabaseStatus);
+            Console.WriteLine("  User access    : " + info.UserAccess);
+            Console.WriteLine("  Status bitmask : " + info.Status + (info.IsSuspect ? "  [SUSPECT FLAG SET]" : ""));
+            Console.WriteLine("  Files:");
+            for (int i = 0; i < info.Files.Rows.Count; i++)
+            {
+                DataRow row = info.Files.Rows[i];
+                Console.WriteLine("    {0,-12} {1,-22} {2}", row["FileType"], row["LogicalName"], row["PhysicalPath"]);
+            }
             WriteLog("Inspected " + info.Name + "; status=" + info.DatabaseStatus +
                 "; access=" + info.UserAccess + "; status bitmask=" + info.Status);
         }
