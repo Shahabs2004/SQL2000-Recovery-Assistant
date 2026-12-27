@@ -69,7 +69,7 @@ jobs:
         with:
           tag_name: v2.3.0
           target_commitish: ${{ github.sha }}
-          name: SQL2000 Recovery Assistant v2.2.0
+          name: SQL2000 Recovery Assistant v2.3.0
           body: |
             Automatically generated release for commit ${{ github.sha }}.
 
