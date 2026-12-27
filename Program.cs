@@ -3,6 +3,7 @@ using System.Data;
 using System.Data.SqlClient;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace SQL2000RecoveryAssistant
 {
@@ -285,19 +286,23 @@ namespace SQL2000RecoveryAssistant
             Console.WriteLine("Backup command completed. Verify the file on the SQL Server host.");
         }
 
-        private static void RunCheckDb(SqlConnection connection, string database, bool repair)
+        private static bool RunCheckDb(SqlConnection connection, string database, bool repair)
         {
             string sql = repair
                 ? "DBCC CHECKDB (" + QuoteIdentifier(database) + ", REPAIR_ALLOW_DATA_LOSS) WITH ALL_ERRORMSGS"
                 : "DBCC CHECKDB (" + QuoteIdentifier(database) + ") WITH ALL_ERRORMSGS";
+            bool summaryFound = false;
+            bool cleanSummary = false;
             WriteLog("Starting " + sql);
 
             SqlInfoMessageEventHandler handler = delegate(object sender, SqlInfoMessageEventArgs e)
             {
                 foreach (SqlError error in e.Errors)
                 {
-                    Console.WriteLine("DBCC: " + error.Message);
-                    WriteLog("DBCC: " + error.Message);
+                    string message = error.Message == null ? "" : error.Message;
+                    Console.WriteLine("  " + message);
+                    WriteLog("DBCC: " + message);
+                    CaptureCheckDbSummary(message, ref summaryFound, ref cleanSummary);
                 }
             };
             connection.InfoMessage += handler;
@@ -321,8 +326,9 @@ namespace SQL2000RecoveryAssistant
                                 }
                                 if (line.Length > 0)
                                 {
-                                    Console.WriteLine(line.ToString());
+                                    Console.WriteLine("  " + line.ToString());
                                     WriteLog("DBCC row: " + line.ToString());
+                                    CaptureCheckDbSummary(line.ToString(), ref summaryFound, ref cleanSummary);
                                 }
                             }
                         } while (reader.NextResult());
@@ -330,49 +336,85 @@ namespace SQL2000RecoveryAssistant
                 }
             }
             finally { connection.InfoMessage -= handler; }
-            WriteLog("DBCC command finished for " + database);
+
+            if (!summaryFound)
+            {
+                Ui.Warning("CHECKDB summary not detected. Result is inconclusive.");
+                WriteLog("CHECKDB summary not detected for " + database);
+                return false;
+            }
+            if (!cleanSummary)
+            {
+                Ui.Warning("CHECKDB reported non-zero allocation or consistency errors.");
+                WriteLog("CHECKDB reported errors for " + database);
+                return false;
+            }
+            Ui.Success("CHECKDB reports zero allocation and zero consistency errors.");
+            WriteLog("CHECKDB clean summary confirmed for " + database);
+            return true;
+        }
+
+        private static void CaptureCheckDbSummary(string message, ref bool found, ref bool clean)
+        {
+            if (Regex.IsMatch(message, @"CHECKDB found\\s+\\d+ allocation errors and\\s+\\d+ consistency errors",
+                RegexOptions.IgnoreCase))
+            {
+                found = true;
+                clean = Regex.IsMatch(message,
+                    @"CHECKDB found\\s+0 allocation errors and\\s+0 consistency errors",
+                    RegexOptions.IgnoreCase);
+            }
         }
 
         private static void DestructiveRepair(SqlConnection connection, DatabaseInfo info)
         {
-            Console.ForegroundColor = ConsoleColor.Red;
-            Console.WriteLine("WARNING: REPAIR_ALLOW_DATA_LOSS can delete damaged data.");
-            Console.ResetColor();
-            Console.Write("Type exactly REPAIR " + info.Name + " to continue: ");
+            Ui.Error("LAST-RESORT OPERATION: REPAIR_ALLOW_DATA_LOSS can permanently delete damaged data.");
+            Console.Write("  Type exactly REPAIR " + info.Name + " to continue: ");
             if (Console.ReadLine() != "REPAIR " + info.Name)
             {
-                Console.WriteLine("Cancelled.");
+                Ui.Warning("Cancelled.");
                 WriteLog("Destructive repair cancelled.");
                 return;
             }
-            Console.Write("Have you created and verified a full backup? Type YES: ");
+            Console.Write("  Have you created and verified a full backup? Type YES: ");
             if (Console.ReadLine() != "YES")
             {
-                Console.WriteLine("Cancelled. Create and verify a backup first.");
+                Ui.Warning("Cancelled. Create and verify a backup first.");
                 return;
             }
 
             WriteLog("Operator confirmed REPAIR_ALLOW_DATA_LOSS for " + info.Name);
             ExecuteNonQuery(connection, "EXEC sp_dboption N'" + info.Name.Replace("'", "''") +
                 "', N'single user', N'true'", 0);
-            try { RunCheckDb(connection, info.Name, true); }
-            finally
+            try
             {
-                try
+                Ui.Section("REPAIR");
+                RunCheckDb(connection, info.Name, true);
+                Ui.Section("READ-ONLY VERIFICATION");
+                bool verified = RunCheckDb(connection, info.Name, false);
+                DatabaseInfo afterRepair = GetDatabaseInfo(connection, info.Name);
+                if (verified && String.Equals(afterRepair.DatabaseStatus, "ONLINE", StringComparison.OrdinalIgnoreCase))
                 {
                     ExecuteNonQuery(connection, "EXEC sp_dboption N'" + info.Name.Replace("'", "''") +
                         "', N'single user', N'false'", 0);
-                    WriteLog("Attempted to restore MULTI_USER.");
+                    Ui.Success("Verification passed. MULTI_USER restored.");
+                    WriteLog("CHECKDB verified clean; MULTI_USER restored for " + info.Name);
                 }
-                catch (Exception ex)
+                else
                 {
-                    WriteLog("WARNING: Could not restore MULTI_USER: " + ex.Message);
-                    Console.WriteLine("WARNING: Could not restore MULTI_USER: " + ex.Message);
+                    Ui.Error("Verification is not clean or status is not ONLINE. SINGLE_USER is being retained.");
+                    WriteLog("MULTI_USER not restored; verification=" + verified +
+                        "; status=" + afterRepair.DatabaseStatus);
                 }
+                DisplayDatabase(GetDatabaseInfo(connection, info.Name));
+                Console.WriteLine("  Validate application data and take a new full backup before production use.");
             }
-            DatabaseInfo after = GetDatabaseInfo(connection, info.Name);
-            DisplayDatabase(after);
-            Console.WriteLine("Run CHECKDB again and validate application data before production use.");
+            catch (Exception ex)
+            {
+                Ui.Error("Repair/verification failed. Database may remain SINGLE_USER: " + ex.Message);
+                WriteLog("Repair sequence failed; SINGLE_USER may remain: " + ex.ToString());
+                throw;
+            }
         }
 
         private static object ExecuteScalar(SqlConnection connection, string sql)
