@@ -34,6 +34,8 @@ A safe-first operator console for legacy SQL Server 2000 database diagnostics, m
 6. Interactive database maintenance.
 7. SUSPECT database diagnosis and guided recovery.
 8. Diagnostics, ERRORLOG and health reports.
+9. Recovery preflight (database state, file visibility and drive space).
+10. Read-only CHECKDB intelligence / corruption classification.
 
 ## Diagnostics menu
 
