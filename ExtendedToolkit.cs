@@ -38,11 +38,13 @@ namespace SQL2000RecoveryAssistant
                     else if (choice == "7") ShowLogSpace(c, log);
                     else if (choice == "8") ShowGrowth(c, log);
                     else Ui.Warning("Invalid selection.");
+                    Ui.Pause();
                 }
                 catch (Exception ex)
                 {
                     Ui.Error("Extended operation failed: " + ex.Message);
                     log("EXTENDED TOOLKIT ERROR: " + ex.ToString());
+                    Ui.Pause();
                 }
             }
         }
@@ -199,10 +201,12 @@ namespace SQL2000RecoveryAssistant
             for (int i = 0; i < t.Rows.Count; i++)
             {
                 DataRow r = t.Rows[i];
-                Console.WriteLine("  {0,-22} {1,-18} {2,10:N1} {3,10} {4}",
+                string line = String.Format("{0,-22} {1,-18} {2,10:N1} {3,10} {4}",
                     Clip(Convert.ToString(r["name"]), 22), Clip(Convert.ToString(r["LogicalName"]), 18),
                     Convert.ToDouble(r["size"]) * 8.0 / 1024.0, Convert.ToString(r["growth"]),
                     Convert.ToString(r["filename"]));
+                Console.WriteLine("  " + line);
+                log("GROWTH INVENTORY: " + line);
             }
             log("Database/file growth inventory captured; files=" + t.Rows.Count);
         }
