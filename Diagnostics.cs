@@ -45,11 +45,13 @@ namespace SQL2000RecoveryAssistant
                     else if (choice == "11") MapOrphanedUser(c, log);
                     else if (choice == "12") ShowCompatibilityLevels(c, log);
                     else Ui.Warning("Invalid selection.");
+                    Ui.Pause();
                 }
                 catch (Exception ex)
                 {
                     Ui.Error("Diagnostic failed: " + ex.Message);
                     log("DIAGNOSTIC ERROR: " + ex.ToString());
+                    Ui.Pause();
                 }
             }
         }

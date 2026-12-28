@@ -56,6 +56,15 @@ namespace SQL2000RecoveryAssistant
             Console.WriteLine("  " + description);
         }
 
+        public static void Pause()
+        {
+            Console.WriteLine();
+            Console.ForegroundColor = ConsoleColor.DarkGray;
+            Console.Write("  Press ENTER to return to the menu...");
+            Console.ResetColor();
+            Console.ReadLine();
+        }
+
         public static string ReadChoice()
         {
             Console.WriteLine();
