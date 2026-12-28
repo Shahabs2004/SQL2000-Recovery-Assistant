@@ -19,7 +19,8 @@ A safe-first operator console for legacy SQL Server 2000 database diagnostics, m
 - SQL Server 2000-compatible catalogs and syntax; .NET Framework 2.0 target retained.
 - Backup-media verification using RESTORE VERIFYONLY (does not replace a test restore).
 - Explicit, guarded orphaned-user remapping to an already-existing SQL login; no login creation or password reset.
-- Database compatibility-level inventory from master..sysdatabases.\n- Extended administration toolkit: object-level CHECKTABLE/CHECKFILEGROUP, index-maintenance preview generation, backup history/LSN overview, restore-plan template, active-session/blocking snapshot, SQL Agent job status, transaction-log usage and database/file growth inventory.
+- Database compatibility-level inventory from master..sysdatabases.
+- Extended administration toolkit: object-level CHECKTABLE/CHECKFILEGROUP, index-maintenance preview generation, backup history/LSN overview, restore-plan template, active-session/blocking snapshot, SQL Agent job status, transaction-log usage and database/file growth inventory.
 - Recovery preflight: database state/access, MDF/NDF/LDF paths, SQL Server-host file visibility through xp_fileexist, drive free-space inventory through xp_fixeddrives, and allocated database size.
 - Read-only CHECKDB intelligence: message-level triage for I/O, allocation, consistency, index/key and metadata signatures, explicit summary detection, elapsed time and conservative next-step guidance.
 - Sequenced timestamped audit trail (`Audit_*.log`) alongside the detailed operation log; all existing logged actions, operator confirmations, DBCC messages, errors and verification outcomes are recorded.
@@ -35,7 +36,8 @@ A safe-first operator console for legacy SQL Server 2000 database diagnostics, m
 7. SUSPECT database diagnosis and guided recovery.
 8. Diagnostics, ERRORLOG and health reports.
 9. Recovery preflight (database state, file visibility and drive space).
-10. Read-only CHECKDB intelligence / corruption classification.\n11. Extended administration and monitoring.
+10. Read-only CHECKDB intelligence / corruption classification.
+11. Extended administration and monitoring.
 
 ## Diagnostics menu
 
