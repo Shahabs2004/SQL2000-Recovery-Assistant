@@ -91,9 +91,9 @@ namespace SQL2000RecoveryAssistant
         private static void ShowIntro()
         {
             Ui.Header("VERSION 3.0 | OPERATIONS CONSOLE", "SQL Server 2000 diagnostics, maintenance and recovery");
-            Console.WriteLine("  Connected operation mode: SQL authentication");
-            Console.WriteLine("  Safety model             : read-only first; explicit confirmation for destructive actions");
-            Console.WriteLine("  Runtime                  : .NET Framework 2.0");
+            Console.WriteLine("  PROGRAM BY SHAHAB SADEGHI");
+            Console.WriteLine("  SQL Server 2000  |  C# 2.0  |  .NET Framework 2.0");
+            Console.WriteLine("  Read-only diagnostics first. Destructive actions require explicit confirmation.");
             Console.WriteLine();
             Ui.Warning("Before repair: preserve offline copies of every database file.");
             Console.WriteLine();
@@ -103,22 +103,26 @@ namespace SQL2000RecoveryAssistant
         {
             while (true)
             {
-                Ui.Header("MAIN MENU", "Server: " + Convert.ToString(ExecuteScalar(connection, "SELECT @@SERVERNAME")) +
-                    "    |    Database: " + info.Name + "    |    State: " + info.DatabaseStatus);
+                Ui.Header("Main dashboard", "Choose an operation. Type 0 at any menu to return or exit.");
+                Ui.Dashboard(Convert.ToString(ExecuteScalar(connection, "SELECT @@SERVERNAME")),
+                    info.Name, info.DatabaseStatus, info.UserAccess);
                 Ui.Section("DATABASE OPERATIONS");
                 Ui.MenuItem("1", "Refresh database status and file inventory");
                 Ui.MenuItem("2", "Create full database backup");
                 Ui.MenuItem("3", "Run read-only DBCC CHECKDB");
-                Ui.MenuItem("4", "Run last-resort REPAIR_ALLOW_DATA_LOSS");
+                Ui.MenuItem("4", "Repair with REPAIR_ALLOW_DATA_LOSS  [DESTRUCTIVE]");
                 Ui.Section("TOOLS");
                 Ui.MenuItem("5", "Export SQL Server 2000 maintenance scripts");
                 Ui.MenuItem("6", "Interactive database maintenance");
-                Ui.MenuItem("7", "SUSPECT database diagnosis and guided recovery");
+                Ui.MenuItem("7", "SUSPECT diagnosis and guided recovery");
                 Ui.MenuItem("8", "Diagnostics, ERRORLOG and health reports");
                 Ui.MenuItem("9", "Recovery preflight (files, state and drive space)");
-                Ui.MenuItem("10", "CHECKDB intelligence / corruption classification");
-                Ui.MenuItem("11", "Extended admin toolkit");
-                Ui.MenuItem("0", "Exit");
+                Ui.MenuItem("10", "CHECKDB intelligence and corruption triage");
+                Ui.MenuItem("11", "Extended administration and monitoring");
+                Ui.Section("SESSION");
+                Ui.MenuItem("0", "Exit application");
+                Console.WriteLine();
+                Ui.Info("Logs are saved beside the application executable.");
                 string choice = Ui.ReadChoice();
 
                 if (choice == "0") return;
