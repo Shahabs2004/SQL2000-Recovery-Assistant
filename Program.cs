@@ -471,13 +471,12 @@ namespace SQL2000RecoveryAssistant
 
         private static string ReadRequired(string prompt)
         {
-            string value;
-            do
+            while (true)
             {
                 if (prompt.Length > 0) Console.Write(prompt + ": ");
-                value = Console.ReadLine();
-            } while (String.IsNullOrEmpty(value));
-            return value.Trim();
+                string value = Console.ReadLine();
+                if (!String.IsNullOrEmpty(value) && value.Trim().Length > 0) return value.Trim();
+            }
         }
 
         private static string ReadPassword(string prompt)
