@@ -253,6 +253,16 @@ namespace SQL2000RecoveryAssistant
             }
             return b.ToString();
         }
+        private static string Row(DataRow r)
+        {
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < r.Table.Columns.Count; i++)
+            {
+                if (i > 0) b.Append(" | ");
+                if (!r.IsNull(i)) b.Append(Convert.ToString(r[i]));
+            }
+            return b.ToString();
+        }
         private static string Q(string s) { return "[" + s.Replace("]", "]]") + "]"; }
         private static string Lit(string s) { return s.Replace("'", "''"); }
         private static string Safe(string s) { return s.Replace(Path.DirectorySeparatorChar, '_').Replace(':', '_').Replace(' ', '_'); }
