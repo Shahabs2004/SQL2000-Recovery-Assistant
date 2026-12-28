@@ -54,12 +54,12 @@ namespace SQL2000RecoveryAssistant
             if (mode == "1")
             {
                 string table = Ui.ReadRequired("Table name (optionally schema-qualified)");
-                sql = "DBCC CHECKTABLE (N'" + Lit(database) + ".dbo." + Lit(table) + "') WITH ALL_ERRORMSGS";
+                sql = "USE " + Q(database) + "; DBCC CHECKTABLE (N'" + Lit(table) + "') WITH ALL_ERRORMSGS";
             }
             else if (mode == "2")
             {
                 string fg = Ui.ReadRequired("Filegroup name");
-                sql = "DBCC CHECKFILEGROUP (N'" + Lit(database) + "', N'" + Lit(fg) + "') WITH ALL_ERRORMSGS";
+                sql = "USE " + Q(database) + "; DBCC CHECKFILEGROUP (N'" + Lit(fg) + "') WITH ALL_ERRORMSGS";
             }
             else return;
             Ui.Warning("Read-only integrity check. This does not repair data.");
@@ -120,7 +120,8 @@ namespace SQL2000RecoveryAssistant
         private static void GenerateRestoreScript(SqlConnection c, string database, string folder, Action<string> log)
         {
             string path = Ui.ReadRequired("Full backup file path on SQL Server host");
-            if (path.IndexOf("'") >= 0) throw new ApplicationException("Apostrophes are not allowed in paths.");
+            if (path.IndexOf("'") >= 0 || path.IndexOf("\r") >= 0 || path.IndexOf("\n") >= 0)
+                throw new ApplicationException("The path cannot contain apostrophes or line breaks.");
             StringBuilder b = new StringBuilder();
             b.AppendLine("-- PREVIEW ONLY. Verify backup chain and logical file names before execution.");
             b.AppendLine("-- Restore order: FULL, optional DIFFERENTIAL, then LOG backups in LSN order.");
@@ -209,7 +210,11 @@ namespace SQL2000RecoveryAssistant
         {
             SqlInfoMessageEventHandler h = delegate(object sender, SqlInfoMessageEventArgs e)
             {
-                foreach (SqlError error in e.Errors) Console.WriteLine("  " + error.Message);
+                foreach (SqlError error in e.Errors)
+                {
+                    Console.WriteLine("  " + error.Message);
+                    log("DBCC: " + error.Message);
+                }
             };
             c.InfoMessage += h;
             try
