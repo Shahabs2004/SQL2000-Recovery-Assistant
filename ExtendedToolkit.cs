@@ -13,13 +13,14 @@ namespace SQL2000RecoveryAssistant
         {
             while (true)
             {
-                Console.WriteLine();
-                Ui.Section("EXTENDED ADMIN TOOLKIT");
+                Ui.Header("Extended administration", "Read-only monitoring and preview-only maintenance planning");
+                Ui.Section("INTEGRITY AND PLANNING");
                 Ui.MenuItem("1", "Object-level CHECKTABLE / CHECKFILEGROUP");
                 Ui.MenuItem("2", "Generate index maintenance script (preview only)");
                 Ui.MenuItem("3", "Backup history and recovery-chain overview");
                 Ui.MenuItem("4", "Generate restore sequence script (preview only)");
-                Ui.MenuItem("5", "Live blocking and active-session snapshot");
+                Ui.Section("MONITORING");
+                Ui.MenuItem("5", "Active sessions and blocking snapshot");
                 Ui.MenuItem("6", "SQL Agent job status and recent failures");
                 Ui.MenuItem("7", "Transaction-log usage snapshot");
                 Ui.MenuItem("8", "Database and file growth inventory");
