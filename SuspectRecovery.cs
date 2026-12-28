@@ -30,6 +30,7 @@ namespace SQL2000RecoveryAssistant
                     if (choice == "1") Diagnose(c, db, log);
                     else if (choice == "2") AutomatedRepair(c, db, log);
                     else Console.WriteLine("  Invalid selection.");
+                    Ui.Pause();
                 }
                 catch (Exception ex)
                 {
@@ -37,6 +38,7 @@ namespace SQL2000RecoveryAssistant
                     Console.WriteLine("  Recovery step failed: " + ex.Message);
                     Console.ResetColor();
                     log("SUSPECT RECOVERY ERROR: " + ex.ToString());
+                    Ui.Pause();
                 }
             }
         }
