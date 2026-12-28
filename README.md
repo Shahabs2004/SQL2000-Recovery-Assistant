@@ -1,12 +1,12 @@
 # SQL2000 Recovery Assistant
 
-**Version 2.3.0** · C# 2.0 · .NET Framework 2.0 · SQL Server 2000
+**Version 3.0.0** · C# 2.0 · .NET Framework 2.0 · SQL Server 2000
 
 A safe-first operator console for legacy SQL Server 2000 database diagnostics, maintenance and guided recovery.
 
-## Version 2.3
+## Version 3.0
 
-- Professional console dashboard with consistent navigation, section headers, status colors and operation feedback.
+- Redesigned operator console: centered product header, connection dashboard, grouped menus, consistent prompts and color-coded status feedback.
 - Server/database inventory with state, access mode, file count and estimated database size.
 - SQL Server ERRORLOG inspection using the legacy error-log reader.
 - Heuristic recovery-log analyzer for common SQL I/O and consistency signatures (823/824/825, 8951/8955, 644 and allocation-error mentions).
@@ -20,6 +20,7 @@ A safe-first operator console for legacy SQL Server 2000 database diagnostics, m
 - Backup-media verification using RESTORE VERIFYONLY (does not replace a test restore).
 - Explicit, guarded orphaned-user remapping to an already-existing SQL login; no login creation or password reset.
 - Database compatibility-level inventory from master..sysdatabases.
+- Extended administration toolkit: object-level CHECKTABLE/CHECKFILEGROUP, index-maintenance preview generation, backup history/LSN overview, restore-plan template, active-session/blocking snapshot, SQL Agent job status, transaction-log usage and database/file growth inventory.
 - Recovery preflight: database state/access, MDF/NDF/LDF paths, SQL Server-host file visibility through xp_fileexist, drive free-space inventory through xp_fixeddrives, and allocated database size.
 - Read-only CHECKDB intelligence: message-level triage for I/O, allocation, consistency, index/key and metadata signatures, explicit summary detection, elapsed time and conservative next-step guidance.
 - Sequenced timestamped audit trail (`Audit_*.log`) alongside the detailed operation log; all existing logged actions, operator confirmations, DBCC messages, errors and verification outcomes are recorded.
@@ -36,6 +37,7 @@ A safe-first operator console for legacy SQL Server 2000 database diagnostics, m
 8. Diagnostics, ERRORLOG and health reports.
 9. Recovery preflight (database state, file visibility and drive space).
 10. Read-only CHECKDB intelligence / corruption classification.
+11. Extended administration and monitoring.
 
 ## Diagnostics menu
 
@@ -101,7 +103,7 @@ A successful CHECKDB does not prove application-level business data is correct. 
 
 Open SQL2000-Recovery-Assistant.csproj in Visual Studio 2008 or build with an MSBuild/.NET Framework 2.0 reference-assembly toolchain.
 
-The GitHub Actions workflow builds on Windows, packages the executable and README, and publishes tagged releases from main.
+The GitHub Actions workflow builds on Windows, derives the release version from AssemblyFileVersion, and packages versioned executable and ZIP files (for example, SQL2000-Recovery-Assistant-v3.0.0.exe). Releases are published from main when the release marker is present.
 
 Launch the executable and enter the SQL Server host, SQL login, password and database name. Backup paths are interpreted by the SQL Server host, not necessarily the workstation running this utility. Most diagnostic, backup and repair actions require sysadmin-level permissions.
 
